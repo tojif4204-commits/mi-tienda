@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mi Tienda · Registro e inventario</title>
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <style>
+    :root {
+      --bg: #f3f5fb;
+      --card: #ffffff;
+      --texto: #1f2937;
+      --muted: #6b7280;
+      --borde: #e5e7eb;
+      --primario: #4f46e5;
+      --primario-oscuro: #4338ca;
+      --verde: #059669;
+      --ambar: #d97706;
+      --rojo: #dc2626;
+      --sombra: 0 10px 30px rgba(31, 41, 55, 0.08);
+      --radio: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--texto);
+      line-height: 1.5;
+    }
+
+    .app-header {
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      color: #fff;
+      padding: 22px clamp(16px, 4vw, 40px);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand .icono { font-size: 40px; line-height: 1; }
+    .brand h1 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.8rem); }
+    .brand p { margin: 2px 0 0; opacity: 0.85; font-size: 0.9rem; }
+
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .aviso-instalacion {
+      background: #eef2ff;
+      border-bottom: 1px solid #c7d2fe;
+      color: #3730a3;
+      text-align: center;
+      padding: 9px 14px;
+      font-size: 0.85rem;
+    }
+    .aviso-instalacion code { background: #fff; padding: 1px 6px; border-radius: 6px; }
+
+    .save-status {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+
+    main { max-width: 1240px; margin: 0 auto; padding: 24px clamp(14px, 3vw, 28px) 40px; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .stat {
+      background: var(--card);
+      border-radius: var(--radio);
+      box-shadow: var(--sombra);
+      padding: 16px 18px;
+      border: 1px solid var(--borde);
+    }
+    .stat .etiqueta { color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat .valor { font-size: 1.6rem; font-weight: 800; margin-top: 4px; }
+    .stat .valor.cobra { color: var(--ambar); }
+    .stat .equiv { color: var(--muted); font-size: 0.78rem; font-weight: 600; margin-top: 2px; }
+
+    .equiv { display: block; color: var(--muted); font-size: 0.76rem; font-weight: 500; margin-top: 2px; }
+
+    .tasa-card {
+      background: var(--card);
+      border: 1px solid var(--borde);
+      border-radius: var(--radio);
+      box-shadow: var(--sombra);
+      padding: 14px 18px;
+      margin-bottom: 20px;
+      display: grid;
+      gap: 10px;
+    }
+    .tasa-fila { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }
+    .tasa-info { display: flex; gap: 12px; align-items: center; }
+    .tasa-icono { font-size: 1.9rem; line-height: 1; }
+    .tasa-titulo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--muted); font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+    .tasa-valor { font-size: 1.45rem; font-weight: 800; color: var(--primario-oscuro); line-height: 1.2; }
+    .tasa-valor small { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+    .tasa-fecha { color: var(--muted); font-size: 0.78rem; }
+    .tasa-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tasa-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px dashed var(--borde); padding-top: 10px; }
+    .tasa-form label { margin: 0; }
+    .tasa-form input { width: 140px; }
+    .conversor { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px dashed var(--borde); padding-top: 10px; }
+    .conversor-titulo { color: var(--muted); font-size: 0.8rem; font-weight: 700; }
+    .conversor label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 700; }
+    .conversor input { width: 120px; }
+    .conversor .flecha { color: var(--muted); font-weight: 800; }
+
+    .layout { display: grid; grid-template-columns: minmax(290px, 0.9fr) minmax(430px, 1.4fr); gap: 20px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--borde);
+      border-radius: var(--radio);
+      box-shadow: var(--sombra);
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .card h2 { margin: 0 0 4px; font-size: 1.15rem; }
+    .card .subtitulo { margin: 0 0 16px; color: var(--muted); font-size: 0.88rem; }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .card-header > div { flex: 1 1 260px; }
+
+    form { display: grid; gap: 12px; }
+    .fila { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+    label { display: block; font-size: 0.83rem; font-weight: 600; margin-bottom: 5px; color: #374151; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      font: inherit;
+      font-size: 0.94rem;
+      background: #fff;
+      color: var(--texto);
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: 3px solid rgba(79, 70, 229, 0.18);
+      border-color: var(--primario);
+    }
+
+    button, .btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 650;
+      cursor: pointer;
+      background: var(--primario);
+      color: #fff;
+      transition: background 0.15s ease, transform 0.05s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+    button:hover, .btn:hover { background: var(--primario-oscuro); }
+    button:active, .btn:active { transform: translateY(1px); }
+    button.secundario, .btn.secundario { background: #eef2ff; color: var(--primario-oscuro); }
+    button.secundario:hover, .btn.secundario:hover { background: #e0e7ff; }
+    button.peligro { background: #fee2e2; color: var(--rojo); }
+    button.peligro:hover { background: #fecaca; }
+    button.pequeno { padding: 6px 10px; font-size: 0.82rem; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .acciones-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 2px; }
+
+    .mensaje {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px solid var(--borde);
+      color: var(--muted);
+      font-size: 0.92rem;
+      min-height: 44px;
+    }
+    .mensaje.exito { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; font-weight: 600; }
+    .mensaje.aviso { background: #fffbeb; border-color: #fde68a; color: #92400e; font-weight: 600; }
+    .mensaje.error { background: #fef2f2; border-color: #fecaca; color: #991b1b; font-weight: 600; }
+
+    .carrito { margin-top: 14px; border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
+    .carrito-titulo { background: #f8fafc; padding: 8px 12px; font-size: 0.82rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .carrito table { font-size: 0.86rem; }
+    .carrito th, .carrito td { padding: 8px 10px; }
+    .cantidad-carrito { width: 78px; padding: 6px 8px; }
+    .total-venta { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; font-size: 1.05rem; font-weight: 800; border-top: 1px solid var(--borde); background: #fafaff; }
+    .total-venta strong { color: var(--primario-oscuro); font-size: 1.2rem; }
+
+    .tabla-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+    th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    tbody tr:last-child td { border-bottom: 0; }
+    td.acciones { display: flex; gap: 6px; }
+
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+    .pill.verde { background: #d1fae5; color: #065f46; }
+    .pill.ambar { background: #fef3c7; color: #92400e; }
+    .pill.rojo { background: #fee2e2; color: #991b1b; }
+    .pill.azul { background: #dbeafe; color: #1e40af; }
+    .pill.gris { background: #f3f4f6; color: #4b5563; }
+
+    .vacio { text-align: center; color: var(--muted); padding: 26px 10px; font-size: 0.9rem; }
+
+    .lista-deudores { display: grid; gap: 12px; }
+    .deudor {
+      display: grid;
+      grid-template-columns: 1fr auto auto auto;
+      gap: 12px;
+      align-items: center;
+      border: 1px solid var(--borde);
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: #fcfcfe;
+    }
+    .deudor .nombre { font-weight: 700; }
+    .deudor .detalle { color: var(--muted); font-size: 0.79rem; display: block; }
+    .deudor .monto { font-weight: 800; color: var(--ambar); font-size: 1.05rem; }
+    .deudor .monto.saldado { color: var(--verde); }
+    .abono-form { display: flex; flex-wrap: wrap; gap: 6px; }
+    .abono-form input { width: 100px; padding: 7px 9px; }
+    .abono-form select { width: 72px; padding: 7px 6px; }
+    .abono-form button { padding: 7px 10px; font-size: 0.8rem; }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: #111827;
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 12px;
+      box-shadow: 0 14px 35px rgba(0, 0, 0, 0.24);
+      font-size: 0.9rem;
+      max-width: min(360px, calc(100vw - 40px));
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 50;
+    }
+    .toast.visible { opacity: 1; transform: translateY(0); }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      padding: 0 16px 30px;
+    }
+    footer button { background: none; color: var(--muted); text-decoration: underline; padding: 2px 4px; }
+    footer button:hover { color: var(--rojo); background: none; }
+
+    @media (max-width: 940px) {
+      .layout { grid-template-columns: 1fr; }
+      .deudor { grid-template-columns: 1fr auto; }
+      .deudor .abono-form, .deudor .btn-eliminar { grid-column: 1 / -1; justify-self: start; }
+    }
+    @media (max-width: 520px) {
+      .app-header { padding: 18px 14px; }
+      .card { padding: 16px; }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .stat .valor { font-size: 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="icono" aria-hidden="true">🏪</span>
+      <div>
+        <h1>Mi Tienda</h1>
+        <p>Inventario, ventas y deudores en un solo lugar</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="secundario" id="instalarBtn" hidden>📲 Instalar app</button>
+      <span class="save-status" id="saveStatus" aria-live="polite">💾 Guardado automático activo</span>
+      <button type="button" class="secundario" id="exportarBtn">⬇️ Respaldar</button>
+      <label class="btn secundario" for="importarInput">⬆️ Restaurar</label>
+      <input type="file" id="importarInput" accept="application/json,.json" hidden />
+    </div>
+  </header>
+
+  <div class="aviso-instalacion" id="avisoInstalacion" hidden>
+    Para instalar la app, ábrela desde <code>http://localhost:8000</code> o desde un sitio con HTTPS.
+    El guardado automático funciona igual mientras tanto.
+  </div>
+
+  <main>
+    <section class="stats" aria-label="Resumen de la tienda">
+      <div class="stat"><div class="etiqueta">Productos</div><div class="valor" id="statProductos">0</div></div>
+      <div class="stat"><div class="etiqueta">Unidades en stock</div><div class="valor" id="statUnidades">0</div></div>
+      <div class="stat">
+        <div class="etiqueta">Valor del inventario</div>
+        <div class="valor" id="statValor">Bs 0,00</div>
+        <div class="equiv" id="statValorUsd"></div>
+      </div>
+      <div class="stat">
+        <div class="etiqueta">Por cobrar</div>
+        <div class="valor cobra" id="statDeuda">Bs 0,00</div>
+        <div class="equiv" id="statDeudaUsd"></div>
+      </div>
+    </section>
+
+    <section class="tasa-card" aria-label="Tasa de cambio y conversor">
+      <div class="tasa-fila">
+        <div class="tasa-info">
+          <span class="tasa-icono" aria-hidden="true">💱</span>
+          <div>
+            <div class="tasa-titulo">
+              Tasa del día
+              <span class="pill azul" id="tasaFuente">Sin fuente</span>
+            </div>
+            <div class="tasa-valor" id="tasaValor">Sin configurar</div>
+            <div class="tasa-fecha" id="tasaFecha">Actualiza o escribe la tasa para usar dólares.</div>
+          </div>
+        </div>
+        <div class="tasa-acciones">
+          <button type="button" class="secundario" id="actualizarTasaBtn">🔄 Actualizar</button>
+          <button type="button" class="secundario" id="editarTasaBtn">✏️ Editar manual</button>
+        </div>
+      </div>
+
+      <form id="tasaForm" class="tasa-form" hidden>
+        <label for="tasaInput">1 USD =</label>
+        <input type="number" id="tasaInput" min="0.0001" step="0.0001" placeholder="935,4819" required />
+        <span>Bs</span>
+        <button type="submit">Guardar tasa</button>
+        <button type="button" class="secundario" id="cancelarTasaBtn">Cancelar</button>
+      </form>
+
+      <div class="conversor">
+        <span class="conversor-titulo">Conversor rápido:</span>
+        <label for="convUsd">$ <input type="number" id="convUsd" min="0" step="0.01" placeholder="0,00" /></label>
+        <span class="flecha" aria-hidden="true">⇄</span>
+        <label for="convBs">Bs <input type="number" id="convBs" min="0" step="0.01" placeholder="0,00" /></label>
+      </div>
+    </section>
+
+    <div class="layout">
+      <!-- VENTA -->
+      <section class="card" id="cardVenta">
+        <h2>🧾 Registrar una venta</h2>
+        <p class="subtitulo">Arma una venta con varios productos y confírmala junta. El stock se descuenta al confirmar.</p>
+
+        <form id="ventaForm">
+          <div class="fila">
+            <div>
+              <label for="productoVenta">Producto</label>
+              <select id="productoVenta">
+                <option value="">Selecciona un producto…</option>
+              </select>
+            </div>
+            <div>
+              <label for="cantidadVenta">Cantidad a vender</label>
+              <input type="number" id="cantidadVenta" min="1" step="1" value="1" />
+            </div>
+          </div>
+          <div class="acciones-form">
+            <button type="button" class="secundario" id="agregarVentaBtn">➕ Agregar a la venta</button>
+            <button type="button" class="peligro" id="vaciarVentaBtn">Vaciar venta</button>
+          </div>
+
+          <div class="carrito">
+            <div class="carrito-titulo">Productos en esta venta</div>
+            <div class="tabla-wrap">
+              <table>
+                <thead>
+                  <tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th><th></th></tr>
+                </thead>
+                <tbody id="carritoBody"></tbody>
+              </table>
+            </div>
+            <div class="total-venta">
+              <span>Total de la venta</span>
+              <div style="text-align:right;">
+                <strong id="totalVenta">Bs 0,00</strong>
+                <div class="equiv" id="totalVentaUsd"></div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label for="tipoVenta">Tipo de venta</label>
+            <select id="tipoVenta">
+              <option value="contado">💵 De contado</option>
+              <option value="fiado">📝 Fiado (anotar deuda)</option>
+            </select>
+          </div>
+          <div id="clienteGroup" hidden>
+            <label for="clienteVenta">Nombre de quien debe</label>
+            <input type="text" id="clienteVenta" list="listaClientes" placeholder="Ej. Ana López" autocomplete="off" />
+            <datalist id="listaClientes"></datalist>
+          </div>
+          <button type="submit" id="ventaSubmit" disabled>✅ Confirmar venta</button>
+        </form>
+
+        <div class="mensaje" id="mensajeVenta" role="status" aria-live="polite">
+          Elige un producto y pulsa “Agregar a la venta”. Puedes añadir varios antes de confirmar.
+        </div>
+      </section>
+
+      <!-- INVENTARIO -->
+      <section class="card" id="cardInventario">
+        <div class="card-header">
+          <div>
+            <h2>📦 Inventario</h2>
+            <p class="subtitulo" id="resumenStock">Agrega productos con su precio y cantidad disponible.</p>
+          </div>
+          <button type="button" class="secundario pequeno" id="ejemploBtn">✨ Cargar ejemplo</button>
+        </div>
+
+        <form id="productoForm">
+          <div class="fila">
+            <div>
+              <label for="nombreProducto">Nombre del producto</label>
+              <input type="text" id="nombreProducto" placeholder="Ej. Café 1 kg" maxlength="80" required />
+            </div>
+            <div>
+              <label for="monedaProducto">Moneda del precio</label>
+              <select id="monedaProducto">
+                <option value="Bs">Bolívares (Bs)</option>
+                <option value="USD">Dólares (USD)</option>
+              </select>
+            </div>
+            <div>
+              <label for="precioProducto" id="precioProductoLabel">Precio de venta (Bs)</label>
+              <input type="number" id="precioProducto" min="0" step="0.01" placeholder="0,00" required />
+              <div class="equiv" id="equivalenciaPrecio"></div>
+            </div>
+            <div>
+              <label for="stockProducto">Cantidad disponible</label>
+              <input type="number" id="stockProducto" min="0" step="1" placeholder="0" required />
+            </div>
+          </div>
+          <div class="acciones-form">
+            <button type="submit" id="productoSubmit">➕ Agregar producto</button>
+            <button type="button" class="secundario" id="cancelarEdicion" hidden>Cancelar edición</button>
+          </div>
+        </form>
+
+        <div class="tabla-wrap" style="margin-top:16px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Precio</th>
+                <th>Quedan</th>
+                <th>Valor</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="productosBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- DEUDORES -->
+    <section class="card" id="cardDeudores">
+      <h2>👥 Personas que deben en la tienda</h2>
+      <p class="subtitulo">Anota deudas, registra abonos o elimina a una persona cuando ya no la necesites.</p>
+
+      <form id="deudorForm">
+        <div class="fila">
+          <div>
+            <label for="nombreDeudor">Nombre</label>
+            <input type="text" id="nombreDeudor" placeholder="Ej. Ana López" maxlength="80" required />
+          </div>
+          <div>
+            <label for="monedaDeudor">Moneda</label>
+            <select id="monedaDeudor">
+              <option value="Bs">Bolívares (Bs)</option>
+              <option value="USD">Dólares (USD)</option>
+            </select>
+          </div>
+          <div>
+            <label for="montoDeudor" id="montoDeudorLabel">Monto que debe (Bs)</label>
+            <input type="number" id="montoDeudor" min="0.01" step="0.01" placeholder="0,00" required />
+          </div>
+          <div>
+            <label for="motivoDeudor">Motivo (opcional)</label>
+            <input type="text" id="motivoDeudor" placeholder="Ej. Compra del lunes" maxlength="120" />
+          </div>
+          <div style="align-self:end;">
+            <button type="submit">➕ Anotar deuda</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="lista-deudores" id="deudoresList" style="margin-top:16px;"></div>
+    </section>
+
+    <!-- HISTORIAL -->
+    <section class="card" id="cardHistorial">
+      <div class="card-header">
+        <div>
+          <h2>📜 Historial de ventas</h2>
+          <p class="subtitulo">Últimos movimientos registrados (también se guardan solos).</p>
+        </div>
+        <button type="button" class="peligro pequeno" id="limpiarVentas">Limpiar historial</button>
+      </div>
+      <div class="tabla-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Producto</th>
+              <th>Cantidad</th>
+              <th>Precio unit.</th>
+              <th>Total</th>
+              <th>Tipo</th>
+              <th>Cliente</th>
+            </tr>
+          </thead>
+          <tbody id="ventasBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Los datos se guardan automáticamente en este navegador (localStorage). Usa <strong>Respaldar</strong> para copiarlos a otro equipo.
+    <br />
+    <button type="button" id="reiniciarBtn">Restablecer todos los datos</button>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const CLAVE = 'tienda_registro_v1';
+      const SIMBOLO = 'Bs '; // Moneda base de la tienda: bolívares (Bs).
+      const API_TASA = 'https://ve.dolarapi.com/v1/dolares/oficial';
+
+      const estadoVacio = () => ({
+        productos: [],
+        deudores: [],
+        ventas: [],
+        config: { tasa: 0, fuente: '', actualizada: '' }
+      });
+      let estado = cargar();
+      let editandoId = null;
+      let carrito = [];
+      let toastTimer = null;
+      let ultimoConversor = 'usd';
+
+      const $ = (id) => document.getElementById(id);
+
+      function uid() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+        return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      }
+
+      function esc(value) {
+        return String(value ?? '')
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;')
+          .replaceAll("'", '&#39;');
+      }
+
+      function redondear(numero) {
+        return Math.round((Number(numero) + Number.EPSILON) * 100) / 100;
+      }
+
+      function redondearTasa(numero) {
+        return Math.round((Number(numero) + Number.EPSILON) * 10000) / 10000;
+      }
+
+      function fmt(numero) {
+        const n = Number(numero) || 0;
+        return SIMBOLO + n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function fmtUsd(numero) {
+        const n = Number(numero) || 0;
+        return '$ ' + n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function fmtTasa(numero) {
+        const n = Number(numero) || 0;
+        return SIMBOLO + n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function tasaActual() {
+        return Math.max(0, Number(estado.config && estado.config.tasa) || 0);
+      }
+
+      // El precio de cada producto puede estar guardado en Bs o en USD.
+      function precioEnBs(producto) {
+        const valor = Math.max(0, Number(producto.precio) || 0);
+        const tasa = tasaActual();
+        if (producto.moneda === 'USD') return tasa > 0 ? redondear(valor * tasa) : 0;
+        return valor;
+      }
+
+      function precioEnUsd(producto) {
+        const valor = Math.max(0, Number(producto.precio) || 0);
+        const tasa = tasaActual();
+        if (producto.moneda === 'USD') return valor;
+        return tasa > 0 ? redondear(valor / tasa) : 0;
+      }
+
+      function precioItemBs(item, tasa = tasaActual()) {
+        const valor = Math.max(0, Number(item.precio) || 0);
+        if (item.moneda === 'USD') return tasa > 0 ? redondear(valor * tasa) : 0;
+        return valor;
+      }
+
+      function subtotalItem(item, tasa = tasaActual()) {
+        return redondear(precioItemBs(item, tasa) * item.cantidad);
+      }
+
+      // Muestra un monto en Bs y, si hay tasa, su equivalente en dólares.
+      function dualBs(monto, tasa = tasaActual()) {
+        const bs = Math.max(0, Number(monto) || 0);
+        const t = Math.max(0, Number(tasa) || 0);
+        const partes = [`<strong>${fmt(bs)}</strong>`];
+        if (t > 0) partes.push(`<span class="equiv">≈ ${fmtUsd(bs / t)}</span>`);
+        return partes.join('');
+      }
+
+      function fechaLarga(iso) {
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return '—';
+        return d.toLocaleString('es', {
+          day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+      }
+
+      function normalizar(datos) {
+        const limpio = estadoVacio();
+        if (!datos || typeof datos !== 'object') return limpio;
+
+        const cfg = datos.config && typeof datos.config === 'object' ? datos.config : {};
+        limpio.config = {
+          tasa: Math.max(0, Number(cfg.tasa) || 0),
+          fuente: cfg.fuente === 'manual' ? 'manual' : (cfg.fuente === 'oficial' ? 'oficial' : ''),
+          actualizada: cfg.actualizada ? String(cfg.actualizada) : ''
+        };
+
+        limpio.productos = (Array.isArray(datos.productos) ? datos.productos : []).map((p) => ({
+          id: String(p.id || uid()),
+          nombre: String(p.nombre || 'Producto sin nombre'),
+          precio: Math.max(0, Number(p.precio) || 0),
+          moneda: p.moneda === 'USD' ? 'USD' : 'Bs',
+          stock: Math.max(0, Math.floor(Number(p.stock) || 0))
+        }));
+        limpio.deudores = (Array.isArray(datos.deudores) ? datos.deudores : []).map((d) => ({
+          id: String(d.id || uid()),
+          nombre: String(d.nombre || 'Sin nombre'),
+          deuda: Math.max(0, Number(d.deuda) || 0),
+          movimientos: (Array.isArray(d.movimientos) ? d.movimientos : []).slice(0, 100).map((m) => ({
+            id: String(m.id || uid()),
+            fecha: m.fecha || new Date().toISOString(),
+            monto: Math.max(0, Number(m.monto) || 0),
+            tipo: m.tipo === 'abono' ? 'abono' : 'cargo',
+            detalle: String(m.detalle || ''),
+            moneda: m.moneda === 'USD' ? 'USD' : 'Bs',
+            montoOriginal: Math.max(0, Number(m.montoOriginal) || Number(m.monto) || 0),
+            tasa: Math.max(0, Number(m.tasa) || 0)
+          }))
+        }));
+        limpio.ventas = (Array.isArray(datos.ventas) ? datos.ventas : []).slice(0, 500).map((v) => {
+          const venta = {
+            id: String(v.id || uid()),
+            fecha: v.fecha || new Date().toISOString(),
+            productoId: String(v.productoId || ''),
+            nombre: String(v.nombre || 'Producto'),
+            cantidad: Math.max(1, Math.floor(Number(v.cantidad) || 1)),
+            precioUnitario: Math.max(0, Number(v.precioUnitario) || 0),
+            total: Math.max(0, Number(v.total) || 0),
+            tipo: v.tipo === 'fiado' ? 'fiado' : 'contado',
+            cliente: String(v.cliente || ''),
+            tasaVenta: Math.max(0, Number(v.tasaVenta) || 0)
+          };
+          // Las ventas antiguas tenían un solo producto: se adaptan al formato agrupado.
+          venta.items = Array.isArray(v.items) && v.items.length
+            ? v.items.map((item) => ({
+                productoId: String(item.productoId || ''),
+                nombre: String(item.nombre || 'Producto'),
+                cantidad: Math.max(1, Math.floor(Number(item.cantidad) || 1)),
+                moneda: item.moneda === 'USD' ? 'USD' : 'Bs',
+                precioOriginal: Math.max(0, Number(item.precioOriginal) || Number(item.precioUnitario) || 0),
+                precioUnitario: Math.max(0, Number(item.precioUnitario) || 0),
+                subtotal: Math.max(0, Number(item.subtotal) || 0)
+              }))
+            : [{
+                productoId: venta.productoId,
+                nombre: venta.nombre,
+                cantidad: venta.cantidad,
+                moneda: 'Bs',
+                precioOriginal: venta.precioUnitario,
+                precioUnitario: venta.precioUnitario,
+                subtotal: venta.total
+              }];
+          return venta;
+        });
+        return limpio;
+      }
+
+      function cargar() {
+        try {
+          const raw = localStorage.getItem(CLAVE);
+          return raw ? normalizar(JSON.parse(raw)) : estadoVacio();
+        } catch (error) {
+          console.warn('No se pudo leer el guardado anterior:', error);
+          return estadoVacio();
+        }
+      }
+
+      function guardar(descripcion) {
+        try {
+          localStorage.setItem(CLAVE, JSON.stringify(estado));
+          const hora = new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+          $('saveStatus').textContent = `💾 Guardado automáticamente · ${hora}`;
+          if (descripcion) toast(descripcion + ' · Guardado ✅');
+          return true;
+        } catch (error) {
+          $('saveStatus').textContent = '⚠️ No se pudo guardar en este navegador';
+          toast('No se pudo guardar. Revisa la configuración del navegador.');
+          console.error(error);
+          return false;
+        }
+      }
+
+      function toast(texto) {
+        const el = $('toast');
+        el.textContent = texto;
+        el.classList.add('visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('visible'), 3200);
+      }
+
+      function mensaje(texto, tipo) {
+        const el = $('mensajeVenta');
+        el.textContent = texto;
+        el.className = 'mensaje' + (tipo ? ' ' + tipo : '');
+      }
+
+      function renderTasa() {
+        const tasa = tasaActual();
+        const cfg = estado.config || {};
+        const fuente = cfg.fuente;
+        $('tasaValor').innerHTML = tasa > 0
+          ? `${fmtTasa(tasa)} <small>por $1</small>`
+          : 'Sin configurar <small>por $1</small>';
+        $('tasaFuente').textContent = fuente === 'manual' ? 'Manual' : fuente === 'oficial' ? 'BCV oficial' : 'Sin fuente';
+        $('tasaFuente').className = 'pill ' + (fuente === 'manual' ? 'ambar' : fuente === 'oficial' ? 'azul' : 'gris');
+        $('tasaFecha').textContent = tasa > 0
+          ? `Actualizada: ${cfg.actualizada ? fechaLarga(cfg.actualizada) : 'sin fecha'}${fuente === 'manual' ? ' · editada a mano' : ''}`
+          : 'Actualiza o escribe la tasa para usar dólares.';
+        $('convUsd').disabled = tasa <= 0;
+        $('convBs').disabled = tasa <= 0;
+        if (tasa <= 0) {
+          $('convUsd').value = '';
+          $('convBs').value = '';
+        } else if (ultimoConversor === 'bs') {
+          convertirDesdeBs();
+        } else {
+          convertirDesdeUsd();
+        }
+      }
+
+      function actualizarEtiquetaPrecio() {
+        const moneda = $('monedaProducto').value;
+        $('precioProductoLabel').textContent = moneda === 'USD' ? 'Precio de venta (USD)' : 'Precio de venta (Bs)';
+        $('precioProducto').placeholder = moneda === 'USD' ? '0.00' : '0,00';
+        renderEquivalenciaPrecio();
+      }
+
+      function actualizarEtiquetaDeuda() {
+        const moneda = $('monedaDeudor').value;
+        $('montoDeudorLabel').textContent = moneda === 'USD' ? 'Monto que debe (USD)' : 'Monto que debe (Bs)';
+      }
+
+      function renderEquivalenciaPrecio() {
+        const el = $('equivalenciaPrecio');
+        const monto = Number($('precioProducto').value);
+        const moneda = $('monedaProducto').value;
+        const tasa = tasaActual();
+        if (!Number.isFinite(monto) || monto <= 0) {
+          el.textContent = '';
+          return;
+        }
+        if (tasa <= 0) {
+          el.textContent = 'Configura la tasa para ver el equivalente.';
+          return;
+        }
+        el.textContent = moneda === 'USD'
+          ? `≈ ${fmt(redondear(monto * tasa))}`
+          : `≈ ${fmtUsd(redondear(monto / tasa))}`;
+      }
+
+      function convertirDesdeUsd() {
+        const tasa = tasaActual();
+        const texto = $('convUsd').value;
+        if (tasa <= 0 || texto === '') {
+          $('convBs').value = '';
+          return;
+        }
+        const usd = Number(texto);
+        $('convBs').value = Number.isFinite(usd) ? String(redondear(usd * tasa)) : '';
+      }
+
+      function convertirDesdeBs() {
+        const tasa = tasaActual();
+        const texto = $('convBs').value;
+        if (tasa <= 0 || texto === '') {
+          $('convUsd').value = '';
+          return;
+        }
+        const bs = Number(texto);
+        $('convUsd').value = Number.isFinite(bs) ? String(redondear(bs / tasa)) : '';
+      }
+
+      function renderStats() {
+        const unidades = estado.productos.reduce((sum, p) => sum + p.stock, 0);
+        const valor = estado.productos.reduce((sum, p) => sum + p.stock * precioEnBs(p), 0);
+        const deuda = estado.deudores.reduce((sum, d) => sum + d.deuda, 0);
+        const tasa = tasaActual();
+        $('statProductos').textContent = String(estado.productos.length);
+        $('statUnidades').textContent = String(unidades);
+        $('statValor').textContent = fmt(valor);
+        $('statDeuda').textContent = fmt(deuda);
+        $('statValorUsd').textContent = tasa > 0 ? `≈ ${fmtUsd(valor / tasa)}` : '';
+        $('statDeudaUsd').textContent = tasa > 0 ? `≈ ${fmtUsd(deuda / tasa)}` : '';
+
+        const sinStock = estado.productos.filter((p) => p.stock === 0).length;
+        $('resumenStock').textContent = estado.productos.length
+          ? `Quedan ${unidades} unidades en total${sinStock ? ` · ${sinStock} producto(s) sin stock` : ''}.`
+          : 'Agrega productos con su precio y cantidad disponible.';
+      }
+
+      function renderSelectorProductos() {
+        const select = $('productoVenta');
+        const anterior = select.value;
+        const tasa = tasaActual();
+        select.innerHTML = '<option value="">Selecciona un producto…</option>' +
+          estado.productos.map((p) => {
+            const enCarrito = carrito.find((item) => item.productoId === p.id);
+            const disponible = p.stock - (enCarrito ? enCarrito.cantidad : 0);
+            const sinTasa = p.moneda === 'USD' && tasa <= 0;
+            const etiqueta = sinTasa
+              ? 'sin tasa configurada'
+              : disponible <= 0
+                ? 'ya agregado'
+                : `${disponible} und${disponible === 1 ? '' : 's'}`;
+            const precio = sinTasa ? fmtUsd(p.precio) : fmt(precioEnBs(p));
+            const bloqueado = sinTasa || disponible <= 0;
+            return `<option value="${esc(p.id)}" ${bloqueado ? 'disabled' : ''}>${esc(p.nombre)} — ${precio} (${etiqueta})</option>`;
+          }).join('');
+        if (estado.productos.some((p) => p.id === anterior)) select.value = anterior;
+        $('ventaSubmit').disabled = carrito.length === 0;
+
+        const clientes = $('listaClientes');
+        clientes.innerHTML = estado.deudores
+          .filter((d) => d.deuda > 0)
+          .map((d) => `<option value="${esc(d.nombre)}"></option>`)
+          .join('');
+      }
+
+      function totalCarrito(tasa = tasaActual()) {
+        return redondear(carrito.reduce((suma, item) => suma + subtotalItem(item, tasa), 0));
+      }
+
+      function renderCarrito() {
+        const body = $('carritoBody');
+        const tasa = tasaActual();
+        if (!carrito.length) {
+          body.innerHTML = '<tr><td colspan="5" class="vacio">No hay productos en esta venta todavía.</td></tr>';
+        } else {
+          body.innerHTML = carrito.map((item) => {
+            const precio = precioItemBs(item, tasa);
+            const subtotal = subtotalItem(item, tasa);
+            return `<tr>
+              <td><strong>${esc(item.nombre)}</strong></td>
+              <td><input type="number" class="cantidad-carrito" min="1" step="1" value="${item.cantidad}" data-id="${esc(item.productoId)}" aria-label="Cantidad de ${esc(item.nombre)}" /></td>
+              <td>${dualBs(precio, tasa)}</td>
+              <td>${dualBs(subtotal, tasa)}</td>
+              <td><button type="button" class="peligro pequeno" data-accion="quitar-item" data-id="${esc(item.productoId)}">✕</button></td>
+            </tr>`;
+          }).join('');
+        }
+        const total = totalCarrito(tasa);
+        $('totalVenta').textContent = fmt(total);
+        $('totalVentaUsd').textContent = tasa > 0 ? `≈ ${fmtUsd(total / tasa)}` : '';
+        $('ventaSubmit').disabled = carrito.length === 0;
+        renderSelectorProductos();
+      }
+
+      function renderProductos() {
+        const body = $('productosBody');
+        if (!estado.productos.length) {
+          body.innerHTML = '<tr><td colspan="5" class="vacio">Aún no hay productos. Agrega el primero arriba 👆</td></tr>';
+          return;
+        }
+        const tasa = tasaActual();
+        body.innerHTML = estado.productos.map((p) => {
+          const clase = p.stock === 0 ? 'rojo' : p.stock <= 3 ? 'ambar' : 'verde';
+          const texto = p.stock === 0 ? '0 (agotado)' : String(p.stock);
+          const bs = precioEnBs(p);
+          const principal = p.moneda === 'USD' ? fmtUsd(p.precio) : fmt(bs);
+          const secundario = p.moneda === 'USD'
+            ? (tasa > 0 ? fmt(bs) : 'sin tasa configurada')
+            : (tasa > 0 ? `≈ ${fmtUsd(bs / tasa)}` : 'sin tasa configurada');
+          return `<tr>
+            <td><strong>${esc(p.nombre)}</strong><span class="equiv">${p.moneda === 'USD' ? 'Precio en dólares' : 'Precio en bolívares'}</span></td>
+            <td><strong>${principal}</strong><span class="equiv">${secundario}</span></td>
+            <td><span class="pill ${clase}">${texto}</span></td>
+            <td>${dualBs(p.stock * bs, tasa)}</td>
+            <td class="acciones">
+              <button type="button" class="secundario pequeno" data-accion="editar" data-id="${esc(p.id)}">✏️ Editar</button>
+              <button type="button" class="peligro pequeno" data-accion="borrar" data-id="${esc(p.id)}">🗑️</button>
+            </td>
+          </tr>`;
+        }).join('');
+      }
+
+      function renderDeudores() {
+        const lista = $('deudoresList');
+        if (!estado.deudores.length) {
+          lista.innerHTML = '<div class="vacio">No hay deudas anotadas. Cuando alguien compre fiado, aparecerá aquí.</div>';
+          return;
+        }
+        lista.innerHTML = estado.deudores.map((d) => {
+          const ultimo = d.movimientos[0];
+          const detalle = ultimo
+            ? `${d.movimientos.length} movimiento(s) · Último: ${esc(ultimo.detalle || (ultimo.tipo === 'abono' ? 'Abono' : 'Cargo'))}`
+            : 'Sin movimientos registrados';
+          return `<div class="deudor">
+            <div>
+              <span class="nombre">${esc(d.nombre)}</span>
+              <span class="detalle">${detalle}</span>
+            </div>
+            <div class="monto ${d.deuda === 0 ? 'saldado' : ''}">${d.deuda === 0 ? 'Saldado ' : ''}${dualBs(d.deuda)}</div>
+            <form class="abono-form" data-id="${esc(d.id)}">
+              <input type="number" min="0.01" step="0.01" max="${d.deuda}" placeholder="Abonar" aria-label="Abonar de ${esc(d.nombre)}" ${d.deuda === 0 ? 'disabled' : ''} required />
+              <select aria-label="Moneda del abono de ${esc(d.nombre)}" ${d.deuda === 0 ? 'disabled' : ''}>
+                <option value="Bs">Bs</option>
+                <option value="USD">USD</option>
+              </select>
+              <button type="submit" class="secundario" ${d.deuda === 0 ? 'disabled' : ''}>Abonar</button>
+            </form>
+            <button type="button" class="peligro pequeno btn-eliminar" data-accion="borrar-deudor" data-id="${esc(d.id)}">Eliminar</button>
+          </div>`;
+        }).join('');
+      }
+
+      function renderVentas() {
+        const body = $('ventasBody');
+        if (!estado.ventas.length) {
+          body.innerHTML = '<tr><td colspan="7" class="vacio">Todavía no se registran ventas.</td></tr>';
+          return;
+        }
+        body.innerHTML = estado.ventas.slice(0, 40).map((v) => {
+          const items = Array.isArray(v.items) && v.items.length
+            ? v.items
+            : [{ nombre: v.nombre, cantidad: v.cantidad, precioUnitario: v.precioUnitario }];
+          const resumen = items.map((i) => `${esc(i.nombre)} ×${i.cantidad}`).join(', ');
+          const unidades = items.reduce((suma, i) => suma + i.cantidad, 0);
+          const tasaVenta = Math.max(0, Number(v.tasaVenta) || 0);
+          const precio = items.length === 1 ? dualBs(items[0].precioUnitario, tasaVenta) : 'Varios';
+          return `<tr>
+            <td>${esc(fechaLarga(v.fecha))}</td>
+            <td><strong>${resumen}</strong></td>
+            <td>${unidades}</td>
+            <td>${precio}</td>
+            <td>${dualBs(v.total, tasaVenta)}</td>
+            <td><span class="pill ${v.tipo === 'fiado' ? 'ambar' : 'azul'}">${v.tipo === 'fiado' ? 'Fiado' : 'Contado'}</span></td>
+            <td>${v.cliente ? esc(v.cliente) : '—'}</td>
+          </tr>`;
+        }).join('');
+      }
+
+      function renderTodo() {
+        renderTasa();
+        renderStats();
+        renderCarrito();
+        renderProductos();
+        renderDeudores();
+        renderVentas();
+        actualizarEtiquetaPrecio();
+        actualizarEtiquetaDeuda();
+      }
+
+      function terminarEdicion() {
+        editandoId = null;
+        $('productoForm').reset();
+        $('productoSubmit').textContent = '➕ Agregar producto';
+        $('cancelarEdicion').hidden = true;
+        actualizarEtiquetaPrecio();
+      }
+
+      // ---- Productos ----
+      $('productoForm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const nombre = $('nombreProducto').value.trim();
+        const moneda = $('monedaProducto').value === 'USD' ? 'USD' : 'Bs';
+        const precio = Number($('precioProducto').value);
+        const stock = Number($('stockProducto').value);
+
+        if (!nombre || !Number.isFinite(precio) || precio < 0 || !Number.isInteger(stock) || stock < 0) {
+          toast('Revisa el nombre, el precio y la cantidad.');
+          return;
+        }
+        if (moneda === 'USD' && tasaActual() <= 0) {
+          toast('Configura la tasa del día para guardar precios en dólares.');
+          return;
+        }
+
+        if (editandoId) {
+          const producto = estado.productos.find((p) => p.id === editandoId);
+          if (producto) {
+            producto.nombre = nombre;
+            producto.precio = precio;
+            producto.moneda = moneda;
+            producto.stock = stock;
+            guardar(`Producto "${nombre}" actualizado`);
+          }
+          terminarEdicion();
+        } else {
+          estado.productos.push({ id: uid(), nombre, precio, moneda, stock });
+          guardar(`Producto "${nombre}" agregado`);
+          $('productoForm').reset();
+          actualizarEtiquetaPrecio();
+        }
+        renderTodo();
+      });
+
+      $('monedaProducto').addEventListener('change', actualizarEtiquetaPrecio);
+      $('precioProducto').addEventListener('input', renderEquivalenciaPrecio);
+
+      $('cancelarEdicion').addEventListener('click', terminarEdicion);
+
+      $('productosBody').addEventListener('click', (event) => {
+        const boton = event.target.closest('button[data-accion]');
+        if (!boton) return;
+        const id = boton.dataset.id;
+        const producto = estado.productos.find((p) => p.id === id);
+        if (!producto) return;
+
+        if (boton.dataset.accion === 'editar') {
+          editandoId = id;
+          $('nombreProducto').value = producto.nombre;
+          $('monedaProducto').value = producto.moneda || 'Bs';
+          $('precioProducto').value = producto.precio;
+          $('stockProducto').value = producto.stock;
+          $('productoSubmit').textContent = '💾 Guardar cambios';
+          $('cancelarEdicion').hidden = false;
+          actualizarEtiquetaPrecio();
+          $('nombreProducto').focus();
+          return;
+        }
+
+        if (confirm(`¿Eliminar "${producto.nombre}" del inventario? Las ventas pasadas se conservan.`)) {
+          estado.productos = estado.productos.filter((p) => p.id !== id);
+          if (editandoId === id) terminarEdicion();
+          guardar('Producto eliminado');
+          renderTodo();
+        }
+      });
+
+      $('ejemploBtn').addEventListener('click', () => {
+        const ejemplos = [
+          { nombre: 'Café en grano 1 kg', precio: 18500, moneda: 'Bs', stock: 12 },
+          { nombre: 'Leche 1 L', precio: 1250, moneda: 'Bs', stock: 24 },
+          { nombre: 'Pan integral', precio: 2400, moneda: 'Bs', stock: 6 },
+          { nombre: 'Azúcar 1 kg', precio: 1800, moneda: 'Bs', stock: 0 }
+        ];
+        let agregados = 0;
+        ejemplos.forEach((ejemplo) => {
+          const existe = estado.productos.some((p) => p.nombre.toLowerCase() === ejemplo.nombre.toLowerCase());
+          if (!existe) {
+            estado.productos.push({ id: uid(), ...ejemplo });
+            agregados++;
+          }
+        });
+        guardar(agregados ? `${agregados} producto(s) de ejemplo agregados` : 'Los productos de ejemplo ya estaban');
+        renderTodo();
+      });
+
+      // ---- Ventas (varios productos a la vez) ----
+      $('tipoVenta').addEventListener('change', () => {
+        $('clienteGroup').hidden = $('tipoVenta').value !== 'fiado';
+        if (!$('clienteGroup').hidden) $('clienteVenta').focus();
+      });
+
+      $('agregarVentaBtn').addEventListener('click', () => {
+        const producto = estado.productos.find((p) => p.id === $('productoVenta').value);
+        const cantidad = Number($('cantidadVenta').value);
+
+        if (!producto) {
+          mensaje('⚠️ Selecciona un producto de la lista.', 'error');
+          return;
+        }
+        if (!Number.isInteger(cantidad) || cantidad < 1) {
+          mensaje('⚠️ La cantidad debe ser un número entero mayor que cero.', 'error');
+          return;
+        }
+        if (producto.moneda === 'USD' && tasaActual() <= 0) {
+          mensaje('⚠️ Configura la tasa del día para vender productos con precio en dólares.', 'error');
+          return;
+        }
+
+        const enCarrito = carrito.find((item) => item.productoId === producto.id);
+        const yaAgregado = enCarrito ? enCarrito.cantidad : 0;
+        if (yaAgregado + cantidad > producto.stock) {
+          const libre = Math.max(0, producto.stock - yaAgregado);
+          mensaje(`⚠️ Solo puedes agregar ${libre} unidad${libre === 1 ? '' : 'es'} más de ${producto.nombre}.`, 'error');
+          return;
+        }
+
+        if (enCarrito) {
+          enCarrito.cantidad += cantidad;
+          enCarrito.moneda = producto.moneda;
+          enCarrito.precio = producto.precio;
+        } else {
+          carrito.push({
+            productoId: producto.id,
+            nombre: producto.nombre,
+            cantidad,
+            moneda: producto.moneda,
+            precio: producto.precio
+          });
+        }
+
+        $('cantidadVenta').value = '1';
+        renderCarrito();
+        const total = totalCarrito();
+        const equivalente = tasaActual() > 0 ? ` (≈ ${fmtUsd(total / tasaActual())})` : '';
+        mensaje(`Agregado ${cantidad} × ${producto.nombre}. Total de la venta: ${fmt(total)}${equivalente}. Confirma cuando termines.`, 'exito');
+      });
+
+      $('carritoBody').addEventListener('change', (evento) => {
+        const input = evento.target.closest('.cantidad-carrito');
+        if (!input) return;
+        const item = carrito.find((i) => i.productoId === input.dataset.id);
+        if (!item) return;
+        const producto = estado.productos.find((p) => p.id === item.productoId);
+        const cantidad = Number(input.value);
+
+        if (!producto || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > producto.stock) {
+          const disponible = producto ? producto.stock : 0;
+          mensaje(`⚠️ Cantidad no válida para ${item.nombre}. Solo quedan ${disponible} unidad${disponible === 1 ? '' : 'es'}.`, 'error');
+          input.value = item.cantidad;
+          return;
+        }
+
+        item.cantidad = cantidad;
+        renderCarrito();
+        const total = totalCarrito();
+        const equivalente = tasaActual() > 0 ? ` (≈ ${fmtUsd(total / tasaActual())})` : '';
+        mensaje(`Cantidad actualizada: ${item.cantidad} × ${item.nombre}. Total: ${fmt(total)}${equivalente}.`);
+      });
+
+      $('carritoBody').addEventListener('click', (evento) => {
+        const boton = evento.target.closest('[data-accion="quitar-item"]');
+        if (!boton) return;
+        const item = carrito.find((i) => i.productoId === boton.dataset.id);
+        carrito = carrito.filter((i) => i.productoId !== boton.dataset.id);
+        renderCarrito();
+        mensaje(`Quitado ${item ? item.nombre : 'el producto'} de la venta.`);
+      });
+
+      $('vaciarVentaBtn').addEventListener('click', () => {
+        if (!carrito.length) return;
+        carrito = [];
+        renderCarrito();
+        mensaje('Venta vaciada. Puedes empezar de nuevo.');
+      });
+
+      $('ventaForm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!carrito.length) {
+          mensaje('⚠️ Agrega al menos un producto a la venta.', 'error');
+          return;
+        }
+
+        const tipo = $('tipoVenta').value;
+        const cliente = $('clienteVenta').value.trim();
+
+        // Validar TODO antes de descontar stock: si algo falla, no se modifica nada.
+        for (const item of carrito) {
+          const producto = estado.productos.find((p) => p.id === item.productoId);
+          if (!producto) {
+            mensaje(`⚠️ ${item.nombre} ya no está en el inventario. Quítalo de la venta.`, 'error');
+            return;
+          }
+          if (item.cantidad > producto.stock) {
+            mensaje(`⚠️ Ya no hay suficiente stock de ${producto.nombre}. Solo quedan ${producto.stock} unidad(es).`, 'error');
+            return;
+          }
+        }
+        if (tipo === 'fiado' && !cliente) {
+          mensaje('⚠️ Escribe el nombre de la persona que debe.', 'error');
+          $('clienteVenta').focus();
+          return;
+        }
+
+        const tasa = tasaActual();
+        if (carrito.some((item) => item.moneda === 'USD') && tasa <= 0) {
+          mensaje('⚠️ Configura la tasa del día para vender productos con precio en dólares.', 'error');
+          return;
+        }
+
+        const items = carrito.map((item) => {
+          const precioUnitario = precioItemBs(item, tasa);
+          return {
+            productoId: item.productoId,
+            nombre: item.nombre,
+            cantidad: item.cantidad,
+            moneda: item.moneda,
+            precioOriginal: item.precio,
+            precioUnitario,
+            subtotal: redondear(precioUnitario * item.cantidad)
+          };
+        });
+        const total = redondear(items.reduce((suma, i) => suma + i.subtotal, 0));
+        const unidades = items.reduce((suma, i) => suma + i.cantidad, 0);
+
+        items.forEach((item) => {
+          const producto = estado.productos.find((p) => p.id === item.productoId);
+          producto.stock -= item.cantidad;
+        });
+
+        estado.ventas.unshift({
+          id: uid(),
+          fecha: new Date().toISOString(),
+          productoId: items[0].productoId,
+          nombre: items.length === 1 ? items[0].nombre : `${items.length} productos`,
+          cantidad: unidades,
+          precioUnitario: items.length === 1 ? items[0].precioUnitario : 0,
+          total,
+          tipo,
+          cliente: tipo === 'fiado' ? cliente : '',
+          tasaVenta: tasa,
+          items
+        });
+
+        if (tipo === 'fiado') {
+          let deudor = estado.deudores.find((d) => d.nombre.toLowerCase() === cliente.toLowerCase());
+          const movimiento = {
+            id: uid(),
+            fecha: new Date().toISOString(),
+            monto: total,
+            tipo: 'cargo',
+            detalle: items.map((i) => `${i.cantidad} × ${i.nombre}`).join(', '),
+            moneda: 'Bs',
+            montoOriginal: total,
+            tasa
+          };
+          if (deudor) {
+            deudor.deuda = Math.round((deudor.deuda + total) * 100) / 100;
+            deudor.movimientos.unshift(movimiento);
+          } else {
+            estado.deudores.push({ id: uid(), nombre: cliente, deuda: total, movimientos: [movimiento] });
+          }
+        }
+
+        guardar(`Venta de ${unidades} unidad(es) registrada`);
+
+        const restantes = items.map((item) => {
+          const producto = estado.productos.find((p) => p.id === item.productoId);
+          return `${producto.nombre}: ${producto.stock} und${producto.stock === 1 ? '' : 's'}`;
+        });
+        const equivalente = tasa > 0 ? ` (≈ ${fmtUsd(total / tasa)})` : '';
+        let texto = `✅ Venta registrada: ${items.length} producto(s), ${unidades} unidad(es), ${fmt(total)}${equivalente}. `;
+        texto += `Quedan: ${restantes.join(', ')}.`;
+        if (tipo === 'fiado') texto += ` Se anotó ${fmt(total)}${equivalente} en la deuda de ${cliente}.`;
+        texto += ' Todo guardado automáticamente.';
+        const agotado = items.some((item) => {
+          const producto = estado.productos.find((p) => p.id === item.productoId);
+          return producto.stock === 0;
+        });
+        mensaje(texto, agotado ? 'aviso' : 'exito');
+
+        carrito = [];
+        $('productoVenta').value = '';
+        $('cantidadVenta').value = '1';
+        renderTodo();
+      });
+
+      // ---- Deudores ----
+      $('monedaDeudor').addEventListener('change', actualizarEtiquetaDeuda);
+
+      $('deudorForm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const nombre = $('nombreDeudor').value.trim();
+        const moneda = $('monedaDeudor').value === 'USD' ? 'USD' : 'Bs';
+        const montoOriginal = Number($('montoDeudor').value);
+        const motivo = $('motivoDeudor').value.trim();
+        const tasa = tasaActual();
+
+        if (!nombre || !Number.isFinite(montoOriginal) || montoOriginal <= 0) {
+          toast('Escribe un nombre y un monto mayor que cero.');
+          return;
+        }
+        if (moneda === 'USD' && tasa <= 0) {
+          toast('Configura la tasa del día para anotar deudas en dólares.');
+          return;
+        }
+
+        const monto = moneda === 'USD' ? redondear(montoOriginal * tasa) : montoOriginal;
+        const movimiento = {
+          id: uid(),
+          fecha: new Date().toISOString(),
+          monto,
+          tipo: 'cargo',
+          detalle: motivo || 'Deuda anotada en tienda',
+          moneda,
+          montoOriginal,
+          tasa
+        };
+        const existente = estado.deudores.find((d) => d.nombre.toLowerCase() === nombre.toLowerCase());
+        if (existente) {
+          existente.deuda = redondear(existente.deuda + monto);
+          existente.movimientos.unshift(movimiento);
+        } else {
+          estado.deudores.push({
+            id: uid(), nombre, deuda: monto, movimientos: [movimiento]
+          });
+        }
+        guardar(`Deuda de ${nombre} anotada`);
+        $('deudorForm').reset();
+        actualizarEtiquetaDeuda();
+        renderTodo();
+      });
+
+      $('deudoresList').addEventListener('submit', (event) => {
+        const form = event.target.closest('.abono-form');
+        if (!form) return;
+        event.preventDefault();
+        const deudor = estado.deudores.find((d) => d.id === form.dataset.id);
+        if (!deudor) return;
+        const input = form.querySelector('input');
+        const select = form.querySelector('select');
+        const moneda = select && select.value === 'USD' ? 'USD' : 'Bs';
+        const tasa = tasaActual();
+        let montoOriginal = Number(input.value);
+        if (!Number.isFinite(montoOriginal) || montoOriginal <= 0) return;
+        if (moneda === 'USD' && tasa <= 0) {
+          toast('Configura la tasa del día para abonar en dólares.');
+          return;
+        }
+
+        let monto = moneda === 'USD' ? redondear(montoOriginal * tasa) : montoOriginal;
+        if (monto > deudor.deuda) {
+          monto = deudor.deuda;
+          if (moneda === 'USD' && tasa > 0) montoOriginal = redondear(monto / tasa);
+          toast('El abono se ajustó al total de la deuda.');
+        }
+        deudor.deuda = redondear(deudor.deuda - monto);
+        deudor.movimientos.unshift({
+          id: uid(),
+          fecha: new Date().toISOString(),
+          monto,
+          tipo: 'abono',
+          detalle: 'Abono recibido',
+          moneda,
+          montoOriginal,
+          tasa
+        });
+        guardar(`Abono de ${fmt(monto)} de ${deudor.nombre}`);
+        renderTodo();
+      });
+
+      $('deudoresList').addEventListener('click', (event) => {
+        const boton = event.target.closest('[data-accion="borrar-deudor"]');
+        if (!boton) return;
+        const deudor = estado.deudores.find((d) => d.id === boton.dataset.id);
+        if (!deudor) return;
+        if (confirm(`¿Eliminar a ${deudor.nombre} y su deuda de ${fmt(deudor.deuda)}?`)) {
+          estado.deudores = estado.deudores.filter((d) => d.id !== deudor.id);
+          guardar(`${deudor.nombre} eliminado de deudores`);
+          renderTodo();
+        }
+      });
+
+      // ---- Tasa de cambio y conversor ----
+      async function actualizarTasa(opciones) {
+        const silencioso = !!(opciones && opciones.silencioso);
+        const boton = $('actualizarTasaBtn');
+        if (boton) {
+          boton.disabled = true;
+          boton.textContent = '⏳ Actualizando…';
+        }
+        try {
+          if (typeof window.fetch !== 'function') throw new Error('fetch no disponible');
+          const controlador = typeof AbortController === 'function' ? new AbortController() : null;
+          const temporizador = controlador ? setTimeout(() => controlador.abort(), 8000) : null;
+          const respuesta = await window.fetch(API_TASA, {
+            cache: 'no-store',
+            headers: { accept: 'application/json' },
+            signal: controlador ? controlador.signal : undefined
+          });
+          if (temporizador) clearTimeout(temporizador);
+          if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
+          const datos = await respuesta.json();
+          const tasa = Number(datos && datos.promedio);
+          if (!Number.isFinite(tasa) || tasa <= 0) throw new Error('Tasa inválida');
+          estado.config = {
+            tasa: redondearTasa(tasa),
+            fuente: 'oficial',
+            actualizada: String((datos && datos.fechaActualizacion) || new Date().toISOString())
+          };
+          guardar(silencioso ? '' : 'Tasa BCV actualizada');
+          renderTodo();
+          if (!silencioso) toast(`Tasa actualizada: 1 USD = ${fmtTasa(tasa)}`);
+          return true;
+        } catch (error) {
+          if (!silencioso) toast('No se pudo actualizar. Se usa la última tasa guardada.');
+          console.warn('No se pudo actualizar la tasa:', error);
+          return false;
+        } finally {
+          if (boton) {
+            boton.disabled = false;
+            boton.textContent = '🔄 Actualizar';
+          }
+        }
+      }
+
+      $('actualizarTasaBtn').addEventListener('click', () => actualizarTasa());
+
+      $('editarTasaBtn').addEventListener('click', () => {
+        const form = $('tasaForm');
+        form.hidden = !form.hidden;
+        if (!form.hidden) {
+          $('tasaInput').value = tasaActual() > 0 ? String(tasaActual()) : '';
+          $('tasaInput').focus();
+        }
+      });
+
+      $('cancelarTasaBtn').addEventListener('click', () => {
+        $('tasaForm').hidden = true;
+      });
+
+      $('tasaForm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const tasa = Number($('tasaInput').value);
+        if (!Number.isFinite(tasa) || tasa <= 0) {
+          toast('Escribe una tasa mayor que cero.');
+          return;
+        }
+        estado.config = {
+          tasa: redondearTasa(tasa),
+          fuente: 'manual',
+          actualizada: new Date().toISOString()
+        };
+        guardar('Tasa manual guardada');
+        $('tasaForm').hidden = true;
+        renderTodo();
+      });
+
+      $('convUsd').addEventListener('input', () => {
+        ultimoConversor = 'usd';
+        convertirDesdeUsd();
+      });
+
+      $('convBs').addEventListener('input', () => {
+        ultimoConversor = 'bs';
+        convertirDesdeBs();
+      });
+
+      // ---- Respaldo, restauración y reinicio ----
+      $('exportarBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(estado, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const enlace = document.createElement('a');
+        enlace.href = url;
+        enlace.download = `respaldo-tienda-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        URL.revokeObjectURL(url);
+        toast('Respaldo descargado ✅');
+      });
+
+      $('importarInput').addEventListener('change', (event) => {
+        const archivo = event.target.files && event.target.files[0];
+        if (!archivo) return;
+        const lector = new FileReader();
+        lector.onload = () => {
+          try {
+            const datos = JSON.parse(lector.result);
+            if (!datos || typeof datos !== 'object' || !Array.isArray(datos.productos)) {
+              throw new Error('Formato de archivo no válido');
+            }
+            if (!confirm('Esto reemplazará todos los datos actuales. ¿Continuar?')) return;
+            estado = normalizar(datos);
+            terminarEdicion();
+            guardar('Respaldo restaurado');
+            renderTodo();
+          } catch (error) {
+            toast('No se pudo restaurar: el archivo no es válido.');
+            console.error(error);
+          }
+          event.target.value = '';
+        };
+        lector.readAsText(archivo);
+      });
+
+      $('limpiarVentas').addEventListener('click', () => {
+        if (!estado.ventas.length) return;
+        if (confirm(`¿Borrar ${estado.ventas.length} venta(s) del historial? El inventario y las deudas no cambian.`)) {
+          estado.ventas = [];
+          guardar('Historial limpiado');
+          renderTodo();
+        }
+      });
+
+      $('reiniciarBtn').addEventListener('click', () => {
+        if (!confirm('⚠️ Esto borrará productos, deudores y ventas guardados. ¿Estás seguro?')) return;
+        estado = estadoVacio();
+        terminarEdicion();
+        guardar('Datos restablecidos');
+        mensaje('Datos restablecidos. Agrega un producto para comenzar.');
+        renderTodo();
+      });
+
+      // ---- PWA: botón de instalación y funcionamiento offline ----
+      let eventoInstalacion = null;
+      const puedeInstalar = (
+        location.protocol === 'https:' ||
+        location.hostname === 'localhost' ||
+        location.hostname === '127.0.0.1'
+      ) && 'serviceWorker' in navigator;
+
+      if (!puedeInstalar) {
+        $('avisoInstalacion').hidden = false;
+      } else {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('sw.js').catch((error) => {
+            console.warn('No se pudo activar el modo offline:', error);
+          });
+        });
+      }
+
+      window.addEventListener('beforeinstallprompt', (evento) => {
+        evento.preventDefault();
+        eventoInstalacion = evento;
+        $('instalarBtn').hidden = false;
+      });
+
+      $('instalarBtn').addEventListener('click', async () => {
+        if (!eventoInstalacion) return;
+        eventoInstalacion.prompt();
+        const resultado = await eventoInstalacion.userChoice;
+        if (resultado && resultado.outcome === 'accepted') {
+          toast('Instalando Mi Tienda en tu equipo 🎉');
+        }
+        eventoInstalacion = null;
+        $('instalarBtn').hidden = true;
+      });
+
+      window.addEventListener('appinstalled', () => {
+        $('instalarBtn').hidden = true;
+        toast('Mi Tienda ya está instalada. Se abre como una app.');
+      });
+
+      // Inicio
+      if (localStorage.getItem(CLAVE)) {
+        $('saveStatus').textContent = '💾 Datos cargados · guardado automático activo';
+      }
+      renderTodo();
+
+      // Actualiza la tasa sola al abrir, salvo que el usuario la haya fijado a mano.
+      const configInicial = estado.config || {};
+      if (configInicial.fuente !== 'manual' && typeof window.fetch === 'function' && navigator.onLine !== false) {
+        setTimeout(() => actualizarTasa({ silencioso: true }), 700);
+      }
+    })();
+  </script>
+</body>
+</html>
