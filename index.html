@@ -248,6 +248,34 @@
     .abono-form select { width: 72px; padding: 7px 6px; }
     .abono-form button { padding: 7px 10px; font-size: 0.8rem; }
 
+    .sugerencias-wrap { position: relative; }
+    .sugerencias {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      background: var(--card);
+      border: 1px solid var(--borde);
+      border-radius: 10px;
+      box-shadow: var(--sombra);
+      max-height: 190px;
+      overflow-y: auto;
+      z-index: 20;
+    }
+    .sugerencias button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: none;
+      border: 0;
+      padding: 9px 12px;
+      font: inherit;
+      color: var(--texto);
+      cursor: pointer;
+    }
+    .sugerencias button:hover,
+    .sugerencias button:focus { background: #eef2ff; }
+
     .toast {
       position: fixed;
       right: 20px;
@@ -415,8 +443,10 @@
           </div>
           <div id="clienteGroup" hidden>
             <label for="clienteVenta">Nombre de quien debe</label>
-            <input type="text" id="clienteVenta" list="listaClientes" placeholder="Ej. Ana López" autocomplete="off" />
-            <datalist id="listaClientes"></datalist>
+            <div class="sugerencias-wrap">
+              <input type="text" id="clienteVenta" placeholder="Ej. Ana López" autocomplete="off" />
+              <div class="sugerencias" id="sugerenciasClientes" role="listbox" aria-label="Deudores ya registrados" hidden></div>
+            </div>
           </div>
           <button type="submit" id="ventaSubmit" disabled>✅ Confirmar venta</button>
         </form>
@@ -680,7 +710,7 @@
           id: String(d.id || uid()),
           nombre: String(d.nombre || 'Sin nombre'),
           deuda: Math.max(0, Number(d.deuda) || 0),
-          movimientos: (Array.isArray(d.movimientos) ? d.movimientos : []).slice(0, 100).map((m) => ({
+          movimientos: (Array.isArray(d.movimientos) ? d.movimientos : []).map((m) => ({
             id: String(m.id || uid()),
             fecha: m.fecha || new Date().toISOString(),
             monto: Math.max(0, Number(m.monto) || 0),
@@ -691,7 +721,7 @@
             tasa: Math.max(0, Number(m.tasa) || 0)
           }))
         }));
-        limpio.ventas = (Array.isArray(datos.ventas) ? datos.ventas : []).slice(0, 500).map((v) => {
+        limpio.ventas = (Array.isArray(datos.ventas) ? datos.ventas : []).map((v) => {
           const venta = {
             id: String(v.id || uid()),
             fecha: v.fecha || new Date().toISOString(),
@@ -706,15 +736,20 @@
           };
           // Las ventas antiguas tenían un solo producto: se adaptan al formato agrupado.
           venta.items = Array.isArray(v.items) && v.items.length
-            ? v.items.map((item) => ({
-                productoId: String(item.productoId || ''),
-                nombre: String(item.nombre || 'Producto'),
-                cantidad: Math.max(1, Math.floor(Number(item.cantidad) || 1)),
-                moneda: item.moneda === 'USD' ? 'USD' : 'Bs',
-                precioOriginal: Math.max(0, Number(item.precioOriginal) || Number(item.precioUnitario) || 0),
-                precioUnitario: Math.max(0, Number(item.precioUnitario) || 0),
-                subtotal: Math.max(0, Number(item.subtotal) || 0)
-              }))
+            ? v.items.map((item) => {
+                const cantidad = Math.max(1, Math.floor(Number(item.cantidad) || 1));
+                const precioUnitario = Math.max(0, Number(item.precioUnitario) || 0);
+                return {
+                  productoId: String(item.productoId || ''),
+                  nombre: String(item.nombre || 'Producto'),
+                  cantidad,
+                  moneda: item.moneda === 'USD' ? 'USD' : 'Bs',
+                  precioOriginal: Math.max(0, Number(item.precioOriginal) || precioUnitario || 0),
+                  precioUnitario,
+                  // Si el respaldo no traía subtotal, se calcula para no mostrar Bs 0,00.
+                  subtotal: Math.max(0, Number(item.subtotal) || redondear(precioUnitario * cantidad))
+                };
+              })
             : [{
                 productoId: venta.productoId,
                 nombre: venta.nombre,
@@ -730,11 +765,16 @@
       }
 
       function cargar() {
+        let raw = null;
         try {
-          const raw = localStorage.getItem(CLAVE);
+          raw = localStorage.getItem(CLAVE);
           return raw ? normalizar(JSON.parse(raw)) : estadoVacio();
         } catch (error) {
           console.warn('No se pudo leer el guardado anterior:', error);
+          // Conserva una copia del texto dañado para intentar recuperarlo después.
+          try {
+            if (raw) localStorage.setItem(CLAVE + '_respaldo_corrupto', raw);
+          } catch (e) { /* sin espacio disponible */ }
           return estadoVacio();
         }
       }
@@ -766,6 +806,48 @@
         const el = $('mensajeVenta');
         el.textContent = texto;
         el.className = 'mensaje' + (tipo ? ' ' + tipo : '');
+      }
+
+      // Sugerencias de clientes con deuda: lista propia (sin <datalist>),
+      // porque el autocompletado nativo de Chromium puede cerrar la app.
+      function ocultarSugerenciasClientes() {
+        const contenedor = $('sugerenciasClientes');
+        contenedor.hidden = true;
+        contenedor.replaceChildren();
+      }
+
+      function renderSugerenciasClientes() {
+        const contenedor = $('sugerenciasClientes');
+        const input = $('clienteVenta');
+        if ($('clienteGroup').hidden) {
+          ocultarSugerenciasClientes();
+          return;
+        }
+        const texto = input.value.trim().toLowerCase();
+        const nombres = estado.deudores
+          .filter((d) => d.deuda > 0)
+          .map((d) => d.nombre)
+          .filter((nombre) => !texto || nombre.toLowerCase().includes(texto));
+
+        if (!nombres.length) {
+          ocultarSugerenciasClientes();
+          return;
+        }
+
+        contenedor.replaceChildren(...nombres.map((nombre) => {
+          const boton = document.createElement('button');
+          boton.type = 'button';
+          boton.textContent = nombre;
+          // Evita que el input pierda el foco antes de registrar el clic.
+          boton.addEventListener('mousedown', (evento) => evento.preventDefault());
+          boton.addEventListener('click', () => {
+            input.value = nombre;
+            ocultarSugerenciasClientes();
+            input.focus();
+          });
+          return boton;
+        }));
+        contenedor.hidden = false;
       }
 
       function renderTasa() {
@@ -882,12 +964,6 @@
           }).join('');
         if (estado.productos.some((p) => p.id === anterior)) select.value = anterior;
         $('ventaSubmit').disabled = carrito.length === 0;
-
-        const clientes = $('listaClientes');
-        clientes.innerHTML = estado.deudores
-          .filter((d) => d.deuda > 0)
-          .map((d) => `<option value="${esc(d.nombre)}"></option>`)
-          .join('');
       }
 
       function totalCarrito(tasa = tasaActual()) {
@@ -1046,7 +1122,26 @@
             producto.precio = precio;
             producto.moneda = moneda;
             producto.stock = stock;
+
+            // Si el producto está en la venta actual, se actualiza para no
+            // confirmar con un precio o una moneda viejos.
+            const enCarrito = carrito.find((item) => item.productoId === producto.id);
+            let avisoCarrito = '';
+            if (enCarrito) {
+              enCarrito.nombre = nombre;
+              enCarrito.moneda = moneda;
+              enCarrito.precio = precio;
+              if (stock === 0) {
+                carrito = carrito.filter((item) => item.productoId !== producto.id);
+                avisoCarrito = 'El producto quedó sin stock y se quitó de la venta actual.';
+              } else if (enCarrito.cantidad > stock) {
+                enCarrito.cantidad = stock;
+                avisoCarrito = `Se ajustó la cantidad en la venta actual a ${stock}.`;
+              }
+            }
+
             guardar(`Producto "${nombre}" actualizado`);
+            if (avisoCarrito) mensaje(avisoCarrito, 'aviso');
           }
           terminarEdicion();
         } else {
@@ -1085,6 +1180,7 @@
 
         if (confirm(`¿Eliminar "${producto.nombre}" del inventario? Las ventas pasadas se conservan.`)) {
           estado.productos = estado.productos.filter((p) => p.id !== id);
+          carrito = carrito.filter((item) => item.productoId !== id);
           if (editandoId === id) terminarEdicion();
           guardar('Producto eliminado');
           renderTodo();
@@ -1113,7 +1209,20 @@
       // ---- Ventas (varios productos a la vez) ----
       $('tipoVenta').addEventListener('change', () => {
         $('clienteGroup').hidden = $('tipoVenta').value !== 'fiado';
-        if (!$('clienteGroup').hidden) $('clienteVenta').focus();
+        if (!$('clienteGroup').hidden) {
+          $('clienteVenta').focus();
+          renderSugerenciasClientes();
+        } else {
+          ocultarSugerenciasClientes();
+        }
+      });
+
+      $('clienteVenta').addEventListener('input', renderSugerenciasClientes);
+      $('clienteVenta').addEventListener('focus', renderSugerenciasClientes);
+      $('clienteVenta').addEventListener('blur', () => {
+        setTimeout(() => {
+          if (document.activeElement !== $('clienteVenta')) ocultarSugerenciasClientes();
+        }, 120);
       });
 
       $('agregarVentaBtn').addEventListener('click', () => {
@@ -1198,6 +1307,22 @@
         carrito = [];
         renderCarrito();
         mensaje('Venta vaciada. Puedes empezar de nuevo.');
+      });
+
+      // Enter en "Cantidad a vender" agrega el producto (no confirma la venta);
+      // Enter en la cantidad del carrito solo aplica el cambio.
+      $('ventaForm').addEventListener('keydown', (evento) => {
+        if (evento.key !== 'Enter') return;
+        const objetivo = evento.target;
+        if (objetivo.id === 'cantidadVenta') {
+          evento.preventDefault();
+          $('agregarVentaBtn').click();
+        } else if (objetivo.classList && objetivo.classList.contains('cantidad-carrito')) {
+          evento.preventDefault();
+          objetivo.blur();
+          // Si el campo no tenía el foco, blur() no dispara "change".
+          if (objetivo.isConnected) objetivo.dispatchEvent(new Event('change', { bubbles: true }));
+        }
       });
 
       $('ventaForm').addEventListener('submit', (event) => {
@@ -1308,6 +1433,12 @@
         carrito = [];
         $('productoVenta').value = '';
         $('cantidadVenta').value = '1';
+        // Reinicia el tipo y el cliente: evita anotar la próxima deuda a nombre
+        // de la persona anterior si el cajero no cambia el campo.
+        $('tipoVenta').value = 'contado';
+        $('clienteVenta').value = '';
+        $('clienteGroup').hidden = true;
+        ocultarSugerenciasClientes();
         renderTodo();
       });
 
@@ -1518,7 +1649,12 @@
             }
             if (!confirm('Esto reemplazará todos los datos actuales. ¿Continuar?')) return;
             estado = normalizar(datos);
+            carrito = [];
             terminarEdicion();
+            $('tipoVenta').value = 'contado';
+            $('clienteVenta').value = '';
+            $('clienteGroup').hidden = true;
+            ocultarSugerenciasClientes();
             guardar('Respaldo restaurado');
             renderTodo();
           } catch (error) {
@@ -1542,7 +1678,12 @@
       $('reiniciarBtn').addEventListener('click', () => {
         if (!confirm('⚠️ Esto borrará productos, deudores y ventas guardados. ¿Estás seguro?')) return;
         estado = estadoVacio();
+        carrito = [];
         terminarEdicion();
+        $('tipoVenta').value = 'contado';
+        $('clienteVenta').value = '';
+        $('clienteGroup').hidden = true;
+        ocultarSugerenciasClientes();
         guardar('Datos restablecidos');
         mensaje('Datos restablecidos. Agrega un producto para comenzar.');
         renderTodo();
@@ -1586,6 +1727,14 @@
       window.addEventListener('appinstalled', () => {
         $('instalarBtn').hidden = true;
         toast('Mi Tienda ya está instalada. Se abre como una app.');
+      });
+
+      // Si la app está abierta en otra pestaña/ventana, avisa para no pisar
+      // las ventas de una con las de la otra (localStorage es compartido).
+      window.addEventListener('storage', (evento) => {
+        if (evento.key !== CLAVE || !evento.newValue) return;
+        $('saveStatus').textContent = '⚠️ Otra ventana cambió los datos · recarga antes de seguir vendiendo';
+        toast('⚠️ Otra ventana modificó los datos. Recarga para no perder ventas.');
       });
 
       // Inicio
