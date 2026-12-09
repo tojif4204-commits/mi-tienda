@@ -1,6 +1,8 @@
 # Mi Tienda — PWA instalable en Windows
 
-Aplicación web instalable (PWA) para registrar una tienda:
+Aplicación web instalable (PWA) para registrar una tienda.
+
+**Nuevo (modo nube opcional):** puede conectarse a Supabase para sincronizar en tiempo real entre varios dispositivos. **Cada cuenta = una tienda** (datos separados). Si no configuras Supabase, sigue funcionando igual en modo local (solo en este dispositivo).
 
 - **Inventario:** productos con precio y cantidad disponible; se puede editar y borrar.
 - **Ventas:** de contado o fiado, con **varios productos a la vez**. Al confirmar se descuenta el stock de todos y se muestra, por ejemplo, _“Quedan: Café 8 unds, Leche 3 unds”_.
@@ -75,6 +77,29 @@ Los datos se guardan en el almacenamiento local del navegador usado para instala
 
 Sube esta carpeta a GitHub Pages, Netlify, Vercel o cualquier hosting con HTTPS. La URL resultante se puede instalar igual que desde localhost. Recuerda incluir `manifest.webmanifest`, `sw.js` y la carpeta `icons/`.
 
+Versión publicada: **https://tojif4204-commits.github.io/mi-tienda/**
+
+## App de escritorio para Windows (instalador .exe)
+
+La carpeta `escritorio/` empaqueta la misma app con **Electron**, sin depender de un navegador ni de internet. Incluye un servidor local en `127.0.0.1:47821` para que el guardado y el modo offline funcionen igual que en la PWA.
+
+Requisitos: Node.js 18 o superior.
+
+```powershell
+cd escritorio
+npm install
+npm run dist
+```
+
+Los archivos quedan en `escritorio/dist/`:
+
+- `Mi-Tienda-Instalador-1.1.0.exe`: instalador con accesos directos en el escritorio y el menú Inicio.
+- `Mi-Tienda-Portable-1.1.0.exe`: versión portátil, sin instalación.
+
+También puedes probarla sin empaquetar con `npm run iniciar`.
+
+> La app de escritorio guarda sus datos por separado del navegador. Para pasar la información existente, usa **Respaldar** en el navegador y **Restaurar** en la app de escritorio. El puerto local es fijo a propósito: si se cambia, el navegador interno perdería los datos guardados.
+
 ## Archivos principales
 
 | Archivo | Función |
@@ -91,3 +116,32 @@ Sube esta carpeta a GitHub Pages, Netlify, Vercel o cualquier hosting con HTTPS.
 - **No funciona offline la primera vez:** abre la app con internet una vez para que el service worker descargue los archivos.
 - **No se guardan los datos:** revisa que el navegador no esté en modo privado y que no se hayan borrado los datos del sitio.
 - **Quieres empezar de cero:** abajo, *Restablecer todos los datos*.
+
+
+## Modo varios dispositivos / varias tiendas (nube, opcional)
+
+Permite usar la **misma cuenta en varios dispositivos a la vez** (sincronización en tiempo real) y tener **tiendas separadas**.
+
+- **1 cuenta = 1 tienda.** Cada cuenta ve solo sus datos.
+- Para otra tienda, crea otra cuenta.
+- Si no configuras la nube, la app sigue funcionando como antes (solo en este dispositivo).
+
+### Activación (una vez)
+1. Crea un proyecto en [Supabase](https://supabase.com).
+2. En **SQL Editor** ejecuta supabase/schema.sql (tablas + seguridad RLS + funciones atómicas).
+3. En **Authentication > Providers** habilita **Email**. (Para pruebas puedes desactivar la confirmación por correo).
+4. En **Settings > API** copia la **Project URL** y la clave **anon public**.
+5. Pégalas en config.js:
+`js
+window.MITIENDA_SUPABASE_URL = 'https://TU-PROYECTO.supabase.co';
+window.MITIENDA_SUPABASE_ANON_KEY = 'TU_ANON_KEY';
+`
+6. Publica/recarga la app y usa el botón **👤 Cuenta**.
+
+### Uso
+- Crea tu cuenta = se crea tu tienda. En otros dispositivos inicia sesión con la misma cuenta.
+- Productos, ventas, deudas y tasa se sincronizan en tiempo real.
+- Para subir los datos que ya tenías en este dispositivo: inicia sesión y usa **☁️ Subir datos locales** (o Restaurar un respaldo).
+- Las ventas/abonos se confirman en servidor de forma atómica (evita vender el mismo stock desde dos dispositivos a la vez).
+
+> Seguridad: la clave non va en el frontend; la protección real es RLS en la base de datos. Nunca uses la clave service_role en la app.

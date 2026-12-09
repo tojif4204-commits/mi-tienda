@@ -276,6 +276,18 @@
     .sugerencias button:hover,
     .sugerencias button:focus { background: #eef2ff; }
 
+    .auth-modal { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: grid; place-items: center; padding: 16px; z-index: 50; }
+    .auth-modal[hidden] { display: none !important; }
+    .auth-card { width: min(560px, 100%); background: var(--card); border: 1px solid var(--borde); border-radius: 18px; box-shadow: var(--sombra); padding: 20px; max-height: calc(100vh - 32px); overflow: auto; }
+    .auth-head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+    .auth-head h2 { margin: 0; }
+    .auth-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .auth-tab.activa { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+    .auth-form { display: grid; gap: 10px; }
+    .nota { color: var(--muted); font-size: .84rem; margin: 8px 0 0; }
+    .cloud-ok { color: #065f46; }
+    .cloud-bad { color: #991b1b; }
+
     .toast {
       position: fixed;
       right: 20px;
@@ -327,11 +339,14 @@
       </div>
     </div>
     <div class="header-actions">
-      <button type="button" class="secundario" id="instalarBtn" hidden>📲 Instalar app</button>
+      <button type="button" id="instalarBtn" class="btn-instalar" hidden>📲 Instalar app</button>
       <span class="save-status" id="saveStatus" aria-live="polite">💾 Guardado automático activo</span>
+      <span class="save-status" id="cloudStatus" hidden>☁️ Modo local</span>
+      <button type="button" class="secundario" id="authBtn" hidden>👤 Cuenta</button>
       <button type="button" class="secundario" id="exportarBtn">⬇️ Respaldar</button>
       <label class="btn secundario" for="importarInput">⬆️ Restaurar</label>
       <input type="file" id="importarInput" accept="application/json,.json" hidden />
+      <button type="button" class="secundario" id="subirNubeBtn" hidden>☁️ Subir datos locales</button>
     </div>
   </header>
 
@@ -583,10 +598,70 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <div id="authModal" class="auth-modal" hidden>
+    <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="authTitulo">
+      <div class="auth-head">
+        <div>
+          <h2 id="authTitulo">☁️ Cuenta de la tienda</h2>
+          <p class="subtitulo" id="authSubtitulo">Inicia sesión para sincronizar tus datos en todos tus dispositivos. Cada cuenta es una tienda independiente.</p>
+        </div>
+        <button type="button" class="secundario pequeno" id="cerrarAuthBtn">✕</button>
+      </div>
+
+      <div id="authSesionActiva" hidden>
+        <p class="mensaje exito" id="authUsuarioActual"></p>
+        <p class="nota">Esta misma cuenta puede usarse en varios dispositivos a la vez. Los cambios se sincronizan automáticamente.</p>
+        <div class="acciones-form">
+          <button type="button" class="peligro" id="cerrarSesionBtn">Cerrar sesión</button>
+        </div>
+      </div>
+
+      <div id="authFormWrap">
+        <div class="auth-tabs">
+          <button type="button" class="secundario pequeno auth-tab activa" id="tabLogin">Iniciar sesión</button>
+          <button type="button" class="secundario pequeno auth-tab" id="tabRegistro">Crear cuenta</button>
+        </div>
+
+        <form id="loginForm" class="auth-form">
+          <div>
+            <label for="loginEmail">Correo</label>
+            <input type="email" id="loginEmail" autocomplete="email" required placeholder="tienda@correo.com" />
+          </div>
+          <div>
+            <label for="loginPassword">Contraseña</label>
+            <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="Tu contraseña" />
+          </div>
+          <button type="submit" id="loginSubmit">Entrar</button>
+        </form>
+
+        <form id="registroForm" class="auth-form" hidden>
+          <div>
+            <label for="registroNombreTienda">Nombre de la tienda</label>
+            <input type="text" id="registroNombreTienda" placeholder="Ej. Bodega Centro" maxlength="60" />
+          </div>
+          <div>
+            <label for="registroEmail">Correo</label>
+            <input type="email" id="registroEmail" autocomplete="email" required placeholder="tienda@correo.com" />
+          </div>
+          <div>
+            <label for="registroPassword">Contraseña</label>
+            <input type="password" id="registroPassword" autocomplete="new-password" required minlength="6" placeholder="Mínimo 6 caracteres" />
+          </div>
+          <button type="submit" id="registroSubmit">Crear cuenta y empezar</button>
+          <p class="nota">Cada cuenta es una tienda independiente. Para otra tienda, crea otra cuenta.</p>
+        </form>
+        <div class="mensaje" id="authMensaje" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="nube.js"></script>
   <script>
     (function () {
       'use strict';
 
+      const NUBE = window.TiendaNube && window.TiendaNube.habilitada ? window.TiendaNube : null;
       const CLAVE = 'tienda_registro_v1';
       const SIMBOLO = 'Bs '; // Moneda base de la tienda: bolívares (Bs).
       const API_TASA = 'https://ve.dolarapi.com/v1/dolares/oficial';
@@ -602,6 +677,119 @@
       let carrito = [];
       let toastTimer = null;
       let ultimoConversor = 'usd';
+      let syncTimer = null;
+      let syncEnCurso = false;
+      let syncPendiente = false;
+
+      function errorMensaje(error, fallback) {
+        const msg = (error && (error.message || error.error_description || error.details)) || '';
+        if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return 'Sin conexión con la nube. Revisa internet e inténtalo de nuevo.';
+        if (/JWT|session|auth/i.test(msg)) return 'Tu sesión venció. Inicia sesión de nuevo.';
+        if (/row-level security|permission/i.test(msg)) return 'No tienes permiso para esta tienda. Revisa tu sesión.';
+        return msg || fallback || 'Ocurrió un error.';
+      }
+
+      function ponerEstadoNube(texto, tipo) {
+        const el = $('cloudStatus');
+        if (!el) return;
+        el.hidden = !NUBE;
+        if (!NUBE) return;
+        el.textContent = texto;
+        el.className = 'save-status ' + (tipo || '');
+      }
+
+      function actualizarAuthUI() {
+        const btn = $('authBtn');
+        const subir = $('subirNubeBtn');
+        if (btn) btn.hidden = !NUBE;
+        if (!NUBE) {
+          if (subir) subir.hidden = true;
+          return;
+        }
+        const usuario = NUBE.getUsuario();
+        if (btn) btn.textContent = usuario ? '👤 ' + (usuario.email || 'Cuenta') : '👤 Iniciar sesión';
+        if (subir) subir.hidden = !(usuario && localStorage.getItem(CLAVE));
+        const activa = $('authSesionActiva');
+        const wrap = $('authFormWrap');
+        const info = $('authUsuarioActual');
+        if (activa && wrap) {
+          activa.hidden = !usuario;
+          wrap.hidden = !!usuario;
+        }
+        if (info && usuario) info.textContent = 'Sesión activa: ' + (usuario.email || 'tu cuenta');
+      }
+
+      async function sincronizarDesdeNube() {
+        if (!NUBE || !NUBE.getUsuario()) return;
+        if (syncEnCurso) { syncPendiente = true; return; }
+        syncEnCurso = true;
+        ponerEstadoNube('☁️ Sincronizando…', '');
+        try {
+          estado = normalizar(await NUBE.cargarTodo());
+          renderTodo();
+          ponerEstadoNube('☁️ Sincronizado', 'cloud-ok');
+          $('saveStatus').textContent = '☁️ Datos en la nube · ' + new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+          try { localStorage.setItem(CLAVE + '_cache', JSON.stringify(estado)); } catch (e) { /* sin espacio */ }
+        } catch (error) {
+          ponerEstadoNube('☁️ Sin conexión', 'cloud-bad');
+          toast(errorMensaje(error, 'No se pudo sincronizar con la nube.'));
+          console.warn(error);
+        } finally {
+          syncEnCurso = false;
+          if (syncPendiente) { syncPendiente = false; sincronizarDesdeNube(); }
+        }
+      }
+
+      function programarSync() {
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => { sincronizarDesdeNube(); }, 250);
+      }
+
+      async function iniciarNube() {
+        if (!NUBE) return;
+        ponerEstadoNube('☁️ Modo nube', '');
+        actualizarAuthUI();
+        try {
+          const usuario = await NUBE.sesion();
+          actualizarAuthUI();
+          if (!usuario) {
+            ponerEstadoNube('☁️ Inicia sesión', '');
+            abrirAuth();
+            return;
+          }
+          await NUBE.asegurarTienda('Mi Tienda');
+          await sincronizarDesdeNube();
+          await NUBE.suscribir(() => programarSync());
+          actualizarAuthUI();
+          NUBE.alCambiarAuth(async (u) => {
+            actualizarAuthUI();
+            if (u) {
+              try {
+                await NUBE.asegurarTienda('Mi Tienda');
+                await sincronizarDesdeNube();
+                await NUBE.suscribir(() => programarSync());
+              } catch (e) { console.warn(e); }
+            } else {
+              estado = estadoVacio();
+              renderTodo();
+              ponerEstadoNube('☁️ Inicia sesión', '');
+            }
+          });
+        } catch (error) {
+          console.warn(error);
+          ponerEstadoNube('☁️ Sin conexión', 'cloud-bad');
+          toast(errorMensaje(error, 'No se pudo conectar con la nube.'));
+        }
+      }
+
+      function abrirAuth() {
+        const m = $('authModal');
+        if (m) { m.hidden = false; actualizarAuthUI(); }
+      }
+      function cerrarAuth() {
+        const m = $('authModal');
+        if (m) m.hidden = true;
+      }
 
       const $ = (id) => document.getElementById(id);
 
@@ -783,8 +971,12 @@
         try {
           localStorage.setItem(CLAVE, JSON.stringify(estado));
           const hora = new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
-          $('saveStatus').textContent = `💾 Guardado automáticamente · ${hora}`;
-          if (descripcion) toast(descripcion + ' · Guardado ✅');
+          if (!NUBE) {
+            $('saveStatus').textContent = `💾 Guardado automáticamente · ${hora}`;
+            if (descripcion) toast(descripcion + ' · Guardado ✅');
+          } else {
+            $('saveStatus').textContent = `☁️ Cambio local · ${hora}`;
+          }
           return true;
         } catch (error) {
           $('saveStatus').textContent = '⚠️ No se pudo guardar en este navegador';
@@ -1099,95 +1291,71 @@
       }
 
       // ---- Productos ----
-      $('productoForm').addEventListener('submit', (event) => {
+      $('productoForm').addEventListener('submit', async (event) => {
         event.preventDefault();
         const nombre = $('nombreProducto').value.trim();
         const moneda = $('monedaProducto').value === 'USD' ? 'USD' : 'Bs';
         const precio = Number($('precioProducto').value);
         const stock = Number($('stockProducto').value);
-
-        if (!nombre || !Number.isFinite(precio) || precio < 0 || !Number.isInteger(stock) || stock < 0) {
-          toast('Revisa el nombre, el precio y la cantidad.');
-          return;
-        }
-        if (moneda === 'USD' && tasaActual() <= 0) {
-          toast('Configura la tasa del día para guardar precios en dólares.');
-          return;
-        }
-
+        if (!nombre || !Number.isFinite(precio) || precio < 0 || !Number.isInteger(stock) || stock < 0) { toast('Revisa el nombre, el precio y la cantidad.'); return; }
+        if (moneda === 'USD' && tasaActual() <= 0) { toast('Configura la tasa del día para guardar precios en dólares.'); return; }
         if (editandoId) {
-          const producto = estado.productos.find((p) => p.id === editandoId);
-          if (producto) {
-            producto.nombre = nombre;
-            producto.precio = precio;
-            producto.moneda = moneda;
-            producto.stock = stock;
-
-            // Si el producto está en la venta actual, se actualiza para no
-            // confirmar con un precio o una moneda viejos.
-            const enCarrito = carrito.find((item) => item.productoId === producto.id);
-            let avisoCarrito = '';
-            if (enCarrito) {
-              enCarrito.nombre = nombre;
-              enCarrito.moneda = moneda;
-              enCarrito.precio = precio;
-              if (stock === 0) {
-                carrito = carrito.filter((item) => item.productoId !== producto.id);
-                avisoCarrito = 'El producto quedó sin stock y se quitó de la venta actual.';
-              } else if (enCarrito.cantidad > stock) {
-                enCarrito.cantidad = stock;
-                avisoCarrito = `Se ajustó la cantidad en la venta actual a ${stock}.`;
-              }
-            }
-
-            guardar(`Producto "${nombre}" actualizado`);
-            if (avisoCarrito) mensaje(avisoCarrito, 'aviso');
+          if (NUBE) {
+            try { await NUBE.guardarProducto({ nombre, precio, moneda, stock }, editandoId); await sincronizarDesdeNube(); toast('Producto "' + nombre + '" actualizado · Sincronizado ✅'); }
+            catch (error) { toast(errorMensaje(error, 'No se pudo actualizar el producto.')); return; }
+          } else {
+            const producto = estado.productos.find((p) => p.id === editandoId);
+            if (producto) { producto.nombre = nombre; producto.precio = precio; producto.moneda = moneda; producto.stock = stock; guardar('Producto "' + nombre + '" actualizado'); }
+          }
+          const enCarrito = carrito.find((item) => item.productoId === editandoId);
+          let avisoCarrito = '';
+          if (enCarrito) {
+            const actual = estado.productos.find((p) => p.id === editandoId);
+            if (actual) { enCarrito.nombre = actual.nombre; enCarrito.moneda = actual.moneda; enCarrito.precio = actual.precio;
+              if (actual.stock === 0) { carrito = carrito.filter((item) => item.productoId !== editandoId); avisoCarrito = 'El producto quedó sin stock y se quitó de la venta actual.'; }
+              else if (enCarrito.cantidad > actual.stock) { enCarrito.cantidad = actual.stock; avisoCarrito = 'Se ajustó la cantidad en la venta actual a ' + actual.stock + '.'; }
+            } else { carrito = carrito.filter((item) => item.productoId !== editandoId); }
           }
           terminarEdicion();
+          if (avisoCarrito) mensaje(avisoCarrito, 'aviso');
         } else {
-          estado.productos.push({ id: uid(), nombre, precio, moneda, stock });
-          guardar(`Producto "${nombre}" agregado`);
-          $('productoForm').reset();
-          actualizarEtiquetaPrecio();
+          if (NUBE) {
+            try { await NUBE.guardarProducto({ nombre, precio, moneda, stock }); await sincronizarDesdeNube(); toast('Producto "' + nombre + '" agregado · Sincronizado ✅'); }
+            catch (error) { toast(errorMensaje(error, 'No se pudo agregar el producto.')); return; }
+          } else { estado.productos.push({ id: uid(), nombre, precio, moneda, stock }); guardar('Producto "' + nombre + '" agregado'); }
+          $('productoForm').reset(); actualizarEtiquetaPrecio();
         }
         renderTodo();
       });
 
       $('monedaProducto').addEventListener('change', actualizarEtiquetaPrecio);
       $('precioProducto').addEventListener('input', renderEquivalenciaPrecio);
-
       $('cancelarEdicion').addEventListener('click', terminarEdicion);
 
-      $('productosBody').addEventListener('click', (event) => {
+      $('productosBody').addEventListener('click', async (event) => {
         const boton = event.target.closest('button[data-accion]');
         if (!boton) return;
         const id = boton.dataset.id;
         const producto = estado.productos.find((p) => p.id === id);
         if (!producto) return;
-
         if (boton.dataset.accion === 'editar') {
-          editandoId = id;
-          $('nombreProducto').value = producto.nombre;
-          $('monedaProducto').value = producto.moneda || 'Bs';
-          $('precioProducto').value = producto.precio;
-          $('stockProducto').value = producto.stock;
-          $('productoSubmit').textContent = '💾 Guardar cambios';
-          $('cancelarEdicion').hidden = false;
-          actualizarEtiquetaPrecio();
-          $('nombreProducto').focus();
-          return;
+          editandoId = id; $('nombreProducto').value = producto.nombre; $('monedaProducto').value = producto.moneda || 'Bs';
+          $('precioProducto').value = producto.precio; $('stockProducto').value = producto.stock;
+          $('productoSubmit').textContent = '💾 Guardar cambios'; $('cancelarEdicion').hidden = false;
+          actualizarEtiquetaPrecio(); $('nombreProducto').focus(); return;
         }
-
-        if (confirm(`¿Eliminar "${producto.nombre}" del inventario? Las ventas pasadas se conservan.`)) {
-          estado.productos = estado.productos.filter((p) => p.id !== id);
-          carrito = carrito.filter((item) => item.productoId !== id);
-          if (editandoId === id) terminarEdicion();
-          guardar('Producto eliminado');
-          renderTodo();
+        if (confirm('¿Eliminar "' + producto.nombre + '" del inventario? Las ventas pasadas se conservan.')) {
+          if (NUBE) {
+            try { await NUBE.eliminarProducto(id); carrito = carrito.filter((item) => item.productoId !== id); if (editandoId === id) terminarEdicion(); await sincronizarDesdeNube(); toast('Producto eliminado · Sincronizado ✅'); }
+            catch (error) { toast(errorMensaje(error, 'No se pudo eliminar el producto.')); }
+            return;
+          }
+          estado.productos = estado.productos.filter((p) => p.id !== id); carrito = carrito.filter((item) => item.productoId !== id);
+          if (editandoId === id) terminarEdicion(); guardar('Producto eliminado'); renderTodo();
         }
       });
 
-      $('ejemploBtn').addEventListener('click', () => {
+      $('ejemploBtn').addEventListener('click', async () => {
         const ejemplos = [
           { nombre: 'Café en grano 1 kg', precio: 18500, moneda: 'Bs', stock: 12 },
           { nombre: 'Leche 1 L', precio: 1250, moneda: 'Bs', stock: 24 },
@@ -1195,346 +1363,165 @@
           { nombre: 'Azúcar 1 kg', precio: 1800, moneda: 'Bs', stock: 0 }
         ];
         let agregados = 0;
-        ejemplos.forEach((ejemplo) => {
+        for (const ejemplo of ejemplos) {
           const existe = estado.productos.some((p) => p.nombre.toLowerCase() === ejemplo.nombre.toLowerCase());
-          if (!existe) {
-            estado.productos.push({ id: uid(), ...ejemplo });
-            agregados++;
-          }
-        });
-        guardar(agregados ? `${agregados} producto(s) de ejemplo agregados` : 'Los productos de ejemplo ya estaban');
+          if (existe) continue;
+          if (NUBE) { await NUBE.guardarProducto(ejemplo); } else { estado.productos.push({ id: uid(), nombre: ejemplo.nombre, precio: ejemplo.precio, moneda: ejemplo.moneda, stock: ejemplo.stock }); }
+          agregados++;
+        }
+        if (NUBE && agregados) await sincronizarDesdeNube();
+        if (!NUBE) guardar(agregados ? (agregados + ' producto(s) de ejemplo agregados') : 'Los productos de ejemplo ya estaban');
+        else toast(agregados ? (agregados + ' producto(s) de ejemplo agregados') : 'Los productos de ejemplo ya estaban');
         renderTodo();
       });
 
       // ---- Ventas (varios productos a la vez) ----
       $('tipoVenta').addEventListener('change', () => {
         $('clienteGroup').hidden = $('tipoVenta').value !== 'fiado';
-        if (!$('clienteGroup').hidden) {
-          $('clienteVenta').focus();
-          renderSugerenciasClientes();
-        } else {
-          ocultarSugerenciasClientes();
-        }
+        if (!$('clienteGroup').hidden) { $('clienteVenta').focus(); renderSugerenciasClientes(); } else { ocultarSugerenciasClientes(); }
       });
-
       $('clienteVenta').addEventListener('input', renderSugerenciasClientes);
       $('clienteVenta').addEventListener('focus', renderSugerenciasClientes);
-      $('clienteVenta').addEventListener('blur', () => {
-        setTimeout(() => {
-          if (document.activeElement !== $('clienteVenta')) ocultarSugerenciasClientes();
-        }, 120);
-      });
+      $('clienteVenta').addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== $('clienteVenta')) ocultarSugerenciasClientes(); }, 120); });
 
       $('agregarVentaBtn').addEventListener('click', () => {
         const producto = estado.productos.find((p) => p.id === $('productoVenta').value);
         const cantidad = Number($('cantidadVenta').value);
-
-        if (!producto) {
-          mensaje('⚠️ Selecciona un producto de la lista.', 'error');
-          return;
-        }
-        if (!Number.isInteger(cantidad) || cantidad < 1) {
-          mensaje('⚠️ La cantidad debe ser un número entero mayor que cero.', 'error');
-          return;
-        }
-        if (producto.moneda === 'USD' && tasaActual() <= 0) {
-          mensaje('⚠️ Configura la tasa del día para vender productos con precio en dólares.', 'error');
-          return;
-        }
-
+        if (!producto) { mensaje('⚠️ Selecciona un producto de la lista.', 'error'); return; }
+        if (!Number.isInteger(cantidad) || cantidad < 1) { mensaje('⚠️ La cantidad debe ser un número entero mayor que cero.', 'error'); return; }
+        if (producto.moneda === 'USD' && tasaActual() <= 0) { mensaje('⚠️ Configura la tasa del día para vender productos con precio en dólares.', 'error'); return; }
         const enCarrito = carrito.find((item) => item.productoId === producto.id);
         const yaAgregado = enCarrito ? enCarrito.cantidad : 0;
-        if (yaAgregado + cantidad > producto.stock) {
-          const libre = Math.max(0, producto.stock - yaAgregado);
-          mensaje(`⚠️ Solo puedes agregar ${libre} unidad${libre === 1 ? '' : 'es'} más de ${producto.nombre}.`, 'error');
-          return;
-        }
-
-        if (enCarrito) {
-          enCarrito.cantidad += cantidad;
-          enCarrito.moneda = producto.moneda;
-          enCarrito.precio = producto.precio;
-        } else {
-          carrito.push({
-            productoId: producto.id,
-            nombre: producto.nombre,
-            cantidad,
-            moneda: producto.moneda,
-            precio: producto.precio
-          });
-        }
-
-        $('cantidadVenta').value = '1';
-        renderCarrito();
-        const total = totalCarrito();
-        const equivalente = tasaActual() > 0 ? ` (≈ ${fmtUsd(total / tasaActual())})` : '';
-        mensaje(`Agregado ${cantidad} × ${producto.nombre}. Total de la venta: ${fmt(total)}${equivalente}. Confirma cuando termines.`, 'exito');
+        if (yaAgregado + cantidad > producto.stock) { const libre = Math.max(0, producto.stock - yaAgregado); mensaje('⚠️ Solo puedes agregar ' + libre + ' unidad' + (libre === 1 ? '' : 'es') + ' más de ' + producto.nombre + '.', 'error'); return; }
+        if (enCarrito) { enCarrito.cantidad += cantidad; enCarrito.moneda = producto.moneda; enCarrito.precio = producto.precio; }
+        else { carrito.push({ productoId: producto.id, nombre: producto.nombre, cantidad, moneda: producto.moneda, precio: producto.precio }); }
+        $('cantidadVenta').value = '1'; renderCarrito();
+        const total = totalCarrito(); const equivalente = tasaActual() > 0 ? (' (≈ ' + fmtUsd(total / tasaActual()) + ')') : '';
+        mensaje('Agregado ' + cantidad + ' × ' + producto.nombre + '. Total de la venta: ' + fmt(total) + equivalente + '. Confirma cuando termines.', 'exito');
       });
 
       $('carritoBody').addEventListener('change', (evento) => {
-        const input = evento.target.closest('.cantidad-carrito');
-        if (!input) return;
-        const item = carrito.find((i) => i.productoId === input.dataset.id);
-        if (!item) return;
+        const input = evento.target.closest('.cantidad-carrito'); if (!input) return;
+        const item = carrito.find((i) => i.productoId === input.dataset.id); if (!item) return;
         const producto = estado.productos.find((p) => p.id === item.productoId);
         const cantidad = Number(input.value);
-
         if (!producto || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > producto.stock) {
-          const disponible = producto ? producto.stock : 0;
-          mensaje(`⚠️ Cantidad no válida para ${item.nombre}. Solo quedan ${disponible} unidad${disponible === 1 ? '' : 'es'}.`, 'error');
-          input.value = item.cantidad;
-          return;
-        }
-
-        item.cantidad = cantidad;
-        renderCarrito();
-        const total = totalCarrito();
-        const equivalente = tasaActual() > 0 ? ` (≈ ${fmtUsd(total / tasaActual())})` : '';
-        mensaje(`Cantidad actualizada: ${item.cantidad} × ${item.nombre}. Total: ${fmt(total)}${equivalente}.`);
+          const disponible = producto ? producto.stock : 0; mensaje('⚠️ Cantidad no válida para ' + item.nombre + '. Solo quedan ' + disponible + ' unidad' + (disponible === 1 ? '' : 'es') + '.', 'error'); input.value = item.cantidad; return; }
+        item.cantidad = cantidad; renderCarrito();
+        const total = totalCarrito(); const equivalente = tasaActual() > 0 ? (' (≈ ' + fmtUsd(total / tasaActual()) + ')') : '';
+        mensaje('Cantidad actualizada: ' + item.cantidad + ' × ' + item.nombre + '. Total: ' + fmt(total) + equivalente + '.');
       });
-
       $('carritoBody').addEventListener('click', (evento) => {
-        const boton = evento.target.closest('[data-accion="quitar-item"]');
-        if (!boton) return;
+        const boton = evento.target.closest('[data-accion="quitar-item"]'); if (!boton) return;
         const item = carrito.find((i) => i.productoId === boton.dataset.id);
-        carrito = carrito.filter((i) => i.productoId !== boton.dataset.id);
-        renderCarrito();
-        mensaje(`Quitado ${item ? item.nombre : 'el producto'} de la venta.`);
+        carrito = carrito.filter((i) => i.productoId !== boton.dataset.id); renderCarrito();
+        mensaje('Quitado ' + (item ? item.nombre : 'el producto') + ' de la venta.');
       });
-
-      $('vaciarVentaBtn').addEventListener('click', () => {
-        if (!carrito.length) return;
-        carrito = [];
-        renderCarrito();
-        mensaje('Venta vaciada. Puedes empezar de nuevo.');
-      });
-
-      // Enter en "Cantidad a vender" agrega el producto (no confirma la venta);
-      // Enter en la cantidad del carrito solo aplica el cambio.
+      $('vaciarVentaBtn').addEventListener('click', () => { if (!carrito.length) return; carrito = []; renderCarrito(); mensaje('Venta vaciada. Puedes empezar de nuevo.'); });
       $('ventaForm').addEventListener('keydown', (evento) => {
-        if (evento.key !== 'Enter') return;
-        const objetivo = evento.target;
-        if (objetivo.id === 'cantidadVenta') {
-          evento.preventDefault();
-          $('agregarVentaBtn').click();
-        } else if (objetivo.classList && objetivo.classList.contains('cantidad-carrito')) {
-          evento.preventDefault();
-          objetivo.blur();
-          // Si el campo no tenía el foco, blur() no dispara "change".
-          if (objetivo.isConnected) objetivo.dispatchEvent(new Event('change', { bubbles: true }));
-        }
+        if (evento.key !== 'Enter') return; const objetivo = evento.target;
+        if (objetivo.id === 'cantidadVenta') { evento.preventDefault(); $('agregarVentaBtn').click(); }
+        else if (objetivo.classList && objetivo.classList.contains('cantidad-carrito')) { evento.preventDefault(); objetivo.blur(); if (objetivo.isConnected) objetivo.dispatchEvent(new Event('change', { bubbles: true })); }
       });
 
-      $('ventaForm').addEventListener('submit', (event) => {
+      $('ventaForm').addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (!carrito.length) {
-          mensaje('⚠️ Agrega al menos un producto a la venta.', 'error');
-          return;
-        }
-
-        const tipo = $('tipoVenta').value;
-        const cliente = $('clienteVenta').value.trim();
-
-        // Validar TODO antes de descontar stock: si algo falla, no se modifica nada.
+        if (!carrito.length) { mensaje('⚠️ Agrega al menos un producto a la venta.', 'error'); return; }
+        const tipo = $('tipoVenta').value; const cliente = $('clienteVenta').value.trim();
         for (const item of carrito) {
           const producto = estado.productos.find((p) => p.id === item.productoId);
-          if (!producto) {
-            mensaje(`⚠️ ${item.nombre} ya no está en el inventario. Quítalo de la venta.`, 'error');
-            return;
-          }
-          if (item.cantidad > producto.stock) {
-            mensaje(`⚠️ Ya no hay suficiente stock de ${producto.nombre}. Solo quedan ${producto.stock} unidad(es).`, 'error');
-            return;
-          }
+          if (!producto) { mensaje('⚠️ ' + item.nombre + ' ya no está en el inventario. Quítalo de la venta.', 'error'); return; }
+          if (item.cantidad > producto.stock) { mensaje('⚠️ Ya no hay suficiente stock de ' + producto.nombre + '. Solo quedan ' + producto.stock + ' unidad(es).', 'error'); return; }
         }
-        if (tipo === 'fiado' && !cliente) {
-          mensaje('⚠️ Escribe el nombre de la persona que debe.', 'error');
-          $('clienteVenta').focus();
-          return;
-        }
-
+        if (tipo === 'fiado' && !cliente) { mensaje('⚠️ Escribe el nombre de la persona que debe.', 'error'); $('clienteVenta').focus(); return; }
         const tasa = tasaActual();
-        if (carrito.some((item) => item.moneda === 'USD') && tasa <= 0) {
-          mensaje('⚠️ Configura la tasa del día para vender productos con precio en dólares.', 'error');
+        if (carrito.some((item) => item.moneda === 'USD') && tasa <= 0) { mensaje('⚠️ Configura la tasa del día para vender productos con precio en dólares.', 'error'); return; }
+        const unidades = carrito.reduce((suma, i) => suma + i.cantidad, 0);
+        const total = totalCarrito(tasa);
+        const nombres = carrito.map((i) => i.cantidad + ' × ' + i.nombre);
+        const equivalentes = carrito.map((item) => { const producto = estado.productos.find((p) => p.id === item.productoId); const quedan = producto ? producto.stock - item.cantidad : 0; return item.nombre + ' ' + quedan + ' und' + (quedan === 1 ? '' : 's'); });
+
+        if (NUBE) {
+          try {
+            $('ventaSubmit').disabled = true;
+            await NUBE.confirmarVenta(carrito.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad, nombre: i.nombre })), tipo, cliente, tasa);
+            carrito = []; $('productoVenta').value = ''; $('cantidadVenta').value = '1'; $('tipoVenta').value = 'contado'; $('clienteVenta').value = ''; $('clienteGroup').hidden = true; ocultarSugerenciasClientes();
+            await sincronizarDesdeNube();
+            mensaje('✅ Venta registrada (' + unidades + ' unidad' + (unidades === 1 ? '' : 'es') + ') por ' + fmt(total) + (tasa > 0 ? (' (≈ ' + fmtUsd(total / tasa) + ')') : '') + '. ' + (tipo === 'fiado' ? 'Quedó anotado como deuda de ' + cliente + '. ' : '') + 'Quedan: ' + equivalentes.join(', ') + '.', 'exito');
+            renderTodo();
+          } catch (error) { mensaje('⚠️ ' + errorMensaje(error, 'No se pudo registrar la venta.'), 'error'); await sincronizarDesdeNube().catch(() => {}); }
+          finally { $('ventaSubmit').disabled = carrito.length === 0; }
           return;
         }
 
-        const items = carrito.map((item) => {
-          const precioUnitario = precioItemBs(item, tasa);
-          return {
-            productoId: item.productoId,
-            nombre: item.nombre,
-            cantidad: item.cantidad,
-            moneda: item.moneda,
-            precioOriginal: item.precio,
-            precioUnitario,
-            subtotal: redondear(precioUnitario * item.cantidad)
-          };
-        });
-        const total = redondear(items.reduce((suma, i) => suma + i.subtotal, 0));
-        const unidades = items.reduce((suma, i) => suma + i.cantidad, 0);
-
-        items.forEach((item) => {
-          const producto = estado.productos.find((p) => p.id === item.productoId);
-          producto.stock -= item.cantidad;
-        });
-
-        estado.ventas.unshift({
-          id: uid(),
-          fecha: new Date().toISOString(),
-          productoId: items[0].productoId,
-          nombre: items.length === 1 ? items[0].nombre : `${items.length} productos`,
-          cantidad: unidades,
-          precioUnitario: items.length === 1 ? items[0].precioUnitario : 0,
-          total,
-          tipo,
-          cliente: tipo === 'fiado' ? cliente : '',
-          tasaVenta: tasa,
-          items
-        });
-
+        const items = carrito.map((item) => { const precioUnitario = precioItemBs(item, tasa); return { productoId: item.productoId, nombre: item.nombre, cantidad: item.cantidad, moneda: item.moneda, precioOriginal: item.precio, precioUnitario, subtotal: redondear(precioUnitario * item.cantidad) }; });
+        const totalLocal = redondear(items.reduce((suma, i) => suma + i.subtotal, 0));
+        items.forEach((item) => { const producto = estado.productos.find((p) => p.id === item.productoId); producto.stock -= item.cantidad; });
+        estado.ventas.unshift({ id: uid(), fecha: new Date().toISOString(), productoId: items[0].productoId, nombre: items.length === 1 ? items[0].nombre : (items.length + ' productos'), cantidad: unidades, precioUnitario: items.length === 1 ? items[0].precioUnitario : 0, total: totalLocal, tipo, cliente: tipo === 'fiado' ? cliente : '', tasaVenta: tasa, items });
         if (tipo === 'fiado') {
           let deudor = estado.deudores.find((d) => d.nombre.toLowerCase() === cliente.toLowerCase());
-          const movimiento = {
-            id: uid(),
-            fecha: new Date().toISOString(),
-            monto: total,
-            tipo: 'cargo',
-            detalle: items.map((i) => `${i.cantidad} × ${i.nombre}`).join(', '),
-            moneda: 'Bs',
-            montoOriginal: total,
-            tasa
-          };
-          if (deudor) {
-            deudor.deuda = Math.round((deudor.deuda + total) * 100) / 100;
-            deudor.movimientos.unshift(movimiento);
-          } else {
-            estado.deudores.push({ id: uid(), nombre: cliente, deuda: total, movimientos: [movimiento] });
-          }
+          const movimiento = { id: uid(), fecha: new Date().toISOString(), monto: totalLocal, tipo: 'cargo', detalle: items.map((i) => i.cantidad + ' × ' + i.nombre).join(', '), moneda: 'Bs', montoOriginal: totalLocal, tasa };
+          if (deudor) { deudor.deuda = Math.round((deudor.deuda + totalLocal) * 100) / 100; deudor.movimientos.unshift(movimiento); }
+          else { estado.deudores.push({ id: uid(), nombre: cliente, deuda: totalLocal, movimientos: [movimiento] }); }
         }
-
-        guardar(`Venta de ${unidades} unidad(es) registrada`);
-
-        const restantes = items.map((item) => {
-          const producto = estado.productos.find((p) => p.id === item.productoId);
-          return `${producto.nombre}: ${producto.stock} und${producto.stock === 1 ? '' : 's'}`;
-        });
-        const equivalente = tasa > 0 ? ` (≈ ${fmtUsd(total / tasa)})` : '';
-        let texto = `✅ Venta registrada: ${items.length} producto(s), ${unidades} unidad(es), ${fmt(total)}${equivalente}. `;
-        texto += `Quedan: ${restantes.join(', ')}.`;
-        if (tipo === 'fiado') texto += ` Se anotó ${fmt(total)}${equivalente} en la deuda de ${cliente}.`;
-        texto += ' Todo guardado automáticamente.';
-        const agotado = items.some((item) => {
-          const producto = estado.productos.find((p) => p.id === item.productoId);
-          return producto.stock === 0;
-        });
-        mensaje(texto, agotado ? 'aviso' : 'exito');
-
-        carrito = [];
-        $('productoVenta').value = '';
-        $('cantidadVenta').value = '1';
-        // Reinicia el tipo y el cliente: evita anotar la próxima deuda a nombre
-        // de la persona anterior si el cajero no cambia el campo.
-        $('tipoVenta').value = 'contado';
-        $('clienteVenta').value = '';
-        $('clienteGroup').hidden = true;
-        ocultarSugerenciasClientes();
-        renderTodo();
+        guardar('Venta registrada: ' + nombres.join(', '));
+        mensaje('✅ Venta registrada (' + unidades + ' unidad' + (unidades === 1 ? '' : 'es') + ') por ' + fmt(totalLocal) + (tasa > 0 ? (' (≈ ' + fmtUsd(totalLocal / tasa) + ')') : '') + '. ' + (tipo === 'fiado' ? 'Quedó anotado como deuda de ' + cliente + '. ' : '') + 'Quedan: ' + equivalentes.join(', ') + '.', 'exito');
+        carrito = []; $('productoVenta').value = ''; $('cantidadVenta').value = '1'; $('tipoVenta').value = 'contado'; $('clienteVenta').value = ''; $('clienteGroup').hidden = true; ocultarSugerenciasClientes(); renderTodo();
       });
 
       // ---- Deudores ----
-      $('monedaDeudor').addEventListener('change', actualizarEtiquetaDeuda);
-
-      $('deudorForm').addEventListener('submit', (event) => {
+      $('deudorForm').addEventListener('submit', async (event) => {
         event.preventDefault();
         const nombre = $('nombreDeudor').value.trim();
         const moneda = $('monedaDeudor').value === 'USD' ? 'USD' : 'Bs';
         const montoOriginal = Number($('montoDeudor').value);
         const motivo = $('motivoDeudor').value.trim();
         const tasa = tasaActual();
-
-        if (!nombre || !Number.isFinite(montoOriginal) || montoOriginal <= 0) {
-          toast('Escribe un nombre y un monto mayor que cero.');
+        if (!nombre || !Number.isFinite(montoOriginal) || montoOriginal <= 0) return;
+        if (moneda === 'USD' && tasa <= 0) { toast('Configura la tasa del día para anotar deudas en dólares.'); return; }
+        if (NUBE) {
+          try { await NUBE.anotarDeuda(nombre, montoOriginal, moneda, tasa, motivo || 'Deuda anotada en tienda'); $('deudorForm').reset(); actualizarEtiquetaDeuda(); await sincronizarDesdeNube(); toast('Deuda de ' + nombre + ' anotada · Sincronizado ✅'); }
+          catch (error) { toast(errorMensaje(error, 'No se pudo anotar la deuda.')); }
           return;
         }
-        if (moneda === 'USD' && tasa <= 0) {
-          toast('Configura la tasa del día para anotar deudas en dólares.');
-          return;
-        }
-
         const monto = moneda === 'USD' ? redondear(montoOriginal * tasa) : montoOriginal;
-        const movimiento = {
-          id: uid(),
-          fecha: new Date().toISOString(),
-          monto,
-          tipo: 'cargo',
-          detalle: motivo || 'Deuda anotada en tienda',
-          moneda,
-          montoOriginal,
-          tasa
-        };
+        const movimiento = { id: uid(), fecha: new Date().toISOString(), monto, tipo: 'cargo', detalle: motivo || 'Deuda anotada en tienda', moneda, montoOriginal, tasa };
         const existente = estado.deudores.find((d) => d.nombre.toLowerCase() === nombre.toLowerCase());
-        if (existente) {
-          existente.deuda = redondear(existente.deuda + monto);
-          existente.movimientos.unshift(movimiento);
-        } else {
-          estado.deudores.push({
-            id: uid(), nombre, deuda: monto, movimientos: [movimiento]
-          });
-        }
-        guardar(`Deuda de ${nombre} anotada`);
-        $('deudorForm').reset();
-        actualizarEtiquetaDeuda();
-        renderTodo();
+        if (existente) { existente.deuda = redondear(existente.deuda + monto); existente.movimientos.unshift(movimiento); }
+        else { estado.deudores.push({ id: uid(), nombre, deuda: monto, movimientos: [movimiento] }); }
+        guardar('Deuda de ' + nombre + ' anotada'); $('deudorForm').reset(); actualizarEtiquetaDeuda(); renderTodo();
       });
 
-      $('deudoresList').addEventListener('submit', (event) => {
-        const form = event.target.closest('.abono-form');
-        if (!form) return;
-        event.preventDefault();
-        const deudor = estado.deudores.find((d) => d.id === form.dataset.id);
-        if (!deudor) return;
-        const input = form.querySelector('input');
-        const select = form.querySelector('select');
-        const moneda = select && select.value === 'USD' ? 'USD' : 'Bs';
-        const tasa = tasaActual();
+      $('deudoresList').addEventListener('submit', async (event) => {
+        const form = event.target.closest('.abono-form'); if (!form) return; event.preventDefault();
+        const deudor = estado.deudores.find((d) => d.id === form.dataset.id); if (!deudor) return;
+        const input = form.querySelector('input'); const select = form.querySelector('select');
+        const moneda = select && select.value === 'USD' ? 'USD' : 'Bs'; const tasa = tasaActual();
         let montoOriginal = Number(input.value);
         if (!Number.isFinite(montoOriginal) || montoOriginal <= 0) return;
-        if (moneda === 'USD' && tasa <= 0) {
-          toast('Configura la tasa del día para abonar en dólares.');
+        if (moneda === 'USD' && tasa <= 0) { toast('Configura la tasa del día para abonar en dólares.'); return; }
+        if (NUBE) {
+          try { await NUBE.registrarAbono(deudor.id, montoOriginal, moneda, tasa); await sincronizarDesdeNube(); toast('Abono registrado · Sincronizado ✅'); }
+          catch (error) { toast(errorMensaje(error, 'No se pudo registrar el abono.')); }
           return;
         }
-
         let monto = moneda === 'USD' ? redondear(montoOriginal * tasa) : montoOriginal;
-        if (monto > deudor.deuda) {
-          monto = deudor.deuda;
-          if (moneda === 'USD' && tasa > 0) montoOriginal = redondear(monto / tasa);
-          toast('El abono se ajustó al total de la deuda.');
-        }
+        if (monto > deudor.deuda) { monto = deudor.deuda; if (moneda === 'USD' && tasa > 0) montoOriginal = redondear(monto / tasa); toast('El abono se ajustó al total de la deuda.'); }
         deudor.deuda = redondear(deudor.deuda - monto);
-        deudor.movimientos.unshift({
-          id: uid(),
-          fecha: new Date().toISOString(),
-          monto,
-          tipo: 'abono',
-          detalle: 'Abono recibido',
-          moneda,
-          montoOriginal,
-          tasa
-        });
-        guardar(`Abono de ${fmt(monto)} de ${deudor.nombre}`);
-        renderTodo();
+        deudor.movimientos.unshift({ id: uid(), fecha: new Date().toISOString(), monto, tipo: 'abono', detalle: 'Abono recibido', moneda, montoOriginal, tasa });
+        guardar('Abono de ' + fmt(monto) + ' de ' + deudor.nombre); renderTodo();
       });
 
-      $('deudoresList').addEventListener('click', (event) => {
-        const boton = event.target.closest('[data-accion="borrar-deudor"]');
-        if (!boton) return;
-        const deudor = estado.deudores.find((d) => d.id === boton.dataset.id);
-        if (!deudor) return;
-        if (confirm(`¿Eliminar a ${deudor.nombre} y su deuda de ${fmt(deudor.deuda)}?`)) {
-          estado.deudores = estado.deudores.filter((d) => d.id !== deudor.id);
-          guardar(`${deudor.nombre} eliminado de deudores`);
-          renderTodo();
+      $('deudoresList').addEventListener('click', async (event) => {
+        const boton = event.target.closest('[data-accion="borrar-deudor"]'); if (!boton) return;
+        const deudor = estado.deudores.find((d) => d.id === boton.dataset.id); if (!deudor) return;
+        if (confirm('¿Eliminar a ' + deudor.nombre + ' y su deuda de ' + fmt(deudor.deuda) + '?')) {
+          if (NUBE) {
+            try { await NUBE.borrarDeudor(deudor.id); await sincronizarDesdeNube(); toast(deudor.nombre + ' eliminado · Sincronizado ✅'); }
+            catch (error) { toast(errorMensaje(error, 'No se pudo eliminar el deudor.')); }
+            return;
+          }
+          estado.deudores = estado.deudores.filter((d) => d.id !== deudor.id); guardar(deudor.nombre + ' eliminado de deudores'); renderTodo();
         }
       });
 
@@ -1542,151 +1529,125 @@
       async function actualizarTasa(opciones) {
         const silencioso = !!(opciones && opciones.silencioso);
         const boton = $('actualizarTasaBtn');
-        if (boton) {
-          boton.disabled = true;
-          boton.textContent = '⏳ Actualizando…';
-        }
+        if (boton) { boton.disabled = true; boton.textContent = '⏳ Actualizando…'; }
         try {
           if (typeof window.fetch !== 'function') throw new Error('fetch no disponible');
           const controlador = typeof AbortController === 'function' ? new AbortController() : null;
           const temporizador = controlador ? setTimeout(() => controlador.abort(), 8000) : null;
-          const respuesta = await window.fetch(API_TASA, {
-            cache: 'no-store',
-            headers: { accept: 'application/json' },
-            signal: controlador ? controlador.signal : undefined
-          });
+          const respuesta = await window.fetch(API_TASA, { cache: 'no-store', headers: { accept: 'application/json' }, signal: controlador ? controlador.signal : undefined });
           if (temporizador) clearTimeout(temporizador);
           if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
           const datos = await respuesta.json();
           const tasa = Number(datos && datos.promedio);
           if (!Number.isFinite(tasa) || tasa <= 0) throw new Error('Tasa inválida');
-          estado.config = {
-            tasa: redondearTasa(tasa),
-            fuente: 'oficial',
-            actualizada: String((datos && datos.fechaActualizacion) || new Date().toISOString())
-          };
-          guardar(silencioso ? '' : 'Tasa BCV actualizada');
+          estado.config = { tasa: redondearTasa(tasa), fuente: 'oficial', actualizada: String((datos && datos.fechaActualizacion) || new Date().toISOString()) };
+          if (NUBE && NUBE.getUsuario()) { await NUBE.guardarTasa(estado.config); await sincronizarDesdeNube(); }
+          else { guardar(silencioso ? '' : 'Tasa BCV actualizada'); }
           renderTodo();
-          if (!silencioso) toast(`Tasa actualizada: 1 USD = ${fmtTasa(tasa)}`);
+          if (!silencioso) toast('Tasa actualizada: 1 USD = ' + fmtTasa(tasa));
           return true;
         } catch (error) {
           if (!silencioso) toast('No se pudo actualizar. Se usa la última tasa guardada.');
-          console.warn('No se pudo actualizar la tasa:', error);
-          return false;
-        } finally {
-          if (boton) {
-            boton.disabled = false;
-            boton.textContent = '🔄 Actualizar';
-          }
-        }
+          console.warn('No se pudo actualizar la tasa:', error); return false;
+        } finally { if (boton) { boton.disabled = false; boton.textContent = '🔄 Actualizar'; } }
       }
 
       $('actualizarTasaBtn').addEventListener('click', () => actualizarTasa());
-
-      $('editarTasaBtn').addEventListener('click', () => {
-        const form = $('tasaForm');
-        form.hidden = !form.hidden;
-        if (!form.hidden) {
-          $('tasaInput').value = tasaActual() > 0 ? String(tasaActual()) : '';
-          $('tasaInput').focus();
-        }
-      });
-
-      $('cancelarTasaBtn').addEventListener('click', () => {
-        $('tasaForm').hidden = true;
-      });
-
-      $('tasaForm').addEventListener('submit', (event) => {
+      $('editarTasaBtn').addEventListener('click', () => { const form = $('tasaForm'); form.hidden = !form.hidden; if (!form.hidden) { $('tasaInput').value = tasaActual() > 0 ? String(tasaActual()) : ''; $('tasaInput').focus(); } });
+      $('cancelarTasaBtn').addEventListener('click', () => { $('tasaForm').hidden = true; });
+      $('tasaForm').addEventListener('submit', async (event) => {
         event.preventDefault();
         const tasa = Number($('tasaInput').value);
-        if (!Number.isFinite(tasa) || tasa <= 0) {
-          toast('Escribe una tasa mayor que cero.');
-          return;
-        }
-        estado.config = {
-          tasa: redondearTasa(tasa),
-          fuente: 'manual',
-          actualizada: new Date().toISOString()
-        };
-        guardar('Tasa manual guardada');
-        $('tasaForm').hidden = true;
-        renderTodo();
+        if (!Number.isFinite(tasa) || tasa <= 0) { toast('Escribe una tasa mayor que cero.'); return; }
+        estado.config = { tasa: redondearTasa(tasa), fuente: 'manual', actualizada: new Date().toISOString() };
+        if (NUBE && NUBE.getUsuario()) {
+          try { await NUBE.guardarTasa(estado.config); await sincronizarDesdeNube(); toast('Tasa manual guardada · Sincronizado ✅'); }
+          catch (error) { toast(errorMensaje(error, 'No se pudo guardar la tasa.')); return; }
+        } else { guardar('Tasa manual guardada'); }
+        $('tasaForm').hidden = true; renderTodo();
       });
-
-      $('convUsd').addEventListener('input', () => {
-        ultimoConversor = 'usd';
-        convertirDesdeUsd();
-      });
-
-      $('convBs').addEventListener('input', () => {
-        ultimoConversor = 'bs';
-        convertirDesdeBs();
-      });
+      $('convUsd').addEventListener('input', () => { ultimoConversor = 'usd'; convertirDesdeUsd(); });
+      $('convBs').addEventListener('input', () => { ultimoConversor = 'bs'; convertirDesdeBs(); });
 
       // ---- Respaldo, restauración y reinicio ----
       $('exportarBtn').addEventListener('click', () => {
         const blob = new Blob([JSON.stringify(estado, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const enlace = document.createElement('a');
-        enlace.href = url;
-        enlace.download = `respaldo-tienda-${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(enlace);
-        enlace.click();
-        enlace.remove();
-        URL.revokeObjectURL(url);
+        const url = URL.createObjectURL(blob); const enlace = document.createElement('a');
+        enlace.href = url; enlace.download = 'respaldo-tienda-' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(enlace); enlace.click(); enlace.remove(); URL.revokeObjectURL(url);
         toast('Respaldo descargado ✅');
       });
-
       $('importarInput').addEventListener('change', (event) => {
-        const archivo = event.target.files && event.target.files[0];
-        if (!archivo) return;
+        const archivo = event.target.files && event.target.files[0]; if (!archivo) return;
         const lector = new FileReader();
-        lector.onload = () => {
+        lector.onload = async () => {
           try {
             const datos = JSON.parse(lector.result);
-            if (!datos || typeof datos !== 'object' || !Array.isArray(datos.productos)) {
-              throw new Error('Formato de archivo no válido');
+            if (!datos || typeof datos !== 'object' || !Array.isArray(datos.productos)) { throw new Error('Formato de archivo no válido'); }
+            if (NUBE && NUBE.getUsuario()) {
+              if (!confirm('Esto subirá/reemplazará los datos de TU cuenta en la nube con este respaldo. ¿Continuar?')) return;
+              await NUBE.importarLocal(normalizar(datos)); await sincronizarDesdeNube(); toast('Respaldo subido a la nube ✅');
+            } else {
+              if (!confirm('Esto reemplazará todos los datos actuales. ¿Continuar?')) return;
+              estado = normalizar(datos); carrito = []; terminarEdicion(); $('tipoVenta').value = 'contado'; $('clienteVenta').value = ''; $('clienteGroup').hidden = true; ocultarSugerenciasClientes();
+              guardar('Respaldo restaurado'); renderTodo();
             }
-            if (!confirm('Esto reemplazará todos los datos actuales. ¿Continuar?')) return;
-            estado = normalizar(datos);
-            carrito = [];
-            terminarEdicion();
-            $('tipoVenta').value = 'contado';
-            $('clienteVenta').value = '';
-            $('clienteGroup').hidden = true;
-            ocultarSugerenciasClientes();
-            guardar('Respaldo restaurado');
-            renderTodo();
-          } catch (error) {
-            toast('No se pudo restaurar: el archivo no es válido.');
-            console.error(error);
-          }
+          } catch (error) { toast(errorMensaje(error, 'No se pudo restaurar: el archivo no es válido.')); console.error(error); }
           event.target.value = '';
         };
         lector.readAsText(archivo);
       });
-
-      $('limpiarVentas').addEventListener('click', () => {
+      $('limpiarVentas').addEventListener('click', async () => {
         if (!estado.ventas.length) return;
-        if (confirm(`¿Borrar ${estado.ventas.length} venta(s) del historial? El inventario y las deudas no cambian.`)) {
-          estado.ventas = [];
-          guardar('Historial limpiado');
-          renderTodo();
+        if (confirm('¿Borrar ' + estado.ventas.length + ' venta(s) del historial? El inventario y las deudas no cambian.')) {
+          if (NUBE && NUBE.getUsuario()) { try { await NUBE.limpiarVentas(); await sincronizarDesdeNube(); toast('Historial limpiado · Sincronizado ✅'); } catch (error) { toast(errorMensaje(error, 'No se pudo limpiar el historial.')); } return; }
+          estado.ventas = []; guardar('Historial limpiado'); renderTodo();
         }
       });
-
-      $('reiniciarBtn').addEventListener('click', () => {
+      $('reiniciarBtn').addEventListener('click', async () => {
         if (!confirm('⚠️ Esto borrará productos, deudores y ventas guardados. ¿Estás seguro?')) return;
-        estado = estadoVacio();
-        carrito = [];
-        terminarEdicion();
-        $('tipoVenta').value = 'contado';
-        $('clienteVenta').value = '';
-        $('clienteGroup').hidden = true;
-        ocultarSugerenciasClientes();
-        guardar('Datos restablecidos');
-        mensaje('Datos restablecidos. Agrega un producto para comenzar.');
-        renderTodo();
+        if (NUBE && NUBE.getUsuario()) { toast('En modo nube, borra productos/deudores desde la app o crea una cuenta nueva para otra tienda.'); return; }
+        estado = estadoVacio(); carrito = []; terminarEdicion(); $('tipoVenta').value = 'contado'; $('clienteVenta').value = ''; $('clienteGroup').hidden = true; ocultarSugerenciasClientes();
+        guardar('Datos restablecidos'); mensaje('Datos restablecidos. Agrega un producto para comenzar.'); renderTodo();
+      });
+
+      // ---- Cuenta / nube ----
+      const authBtn = $('authBtn'); if (authBtn) authBtn.addEventListener('click', abrirAuth);
+      const cerrarAuthBtn = $('cerrarAuthBtn'); if (cerrarAuthBtn) cerrarAuthBtn.addEventListener('click', cerrarAuth);
+      const authModal = $('authModal'); if (authModal) authModal.addEventListener('click', (e) => { if (e.target === authModal) cerrarAuth(); });
+      const tabLogin = $('tabLogin'); const tabRegistro = $('tabRegistro'); const loginForm = $('loginForm'); const registroForm = $('registroForm');
+      function mostrarTab(tab) { const esLogin = tab === 'login'; if (loginForm) loginForm.hidden = !esLogin; if (registroForm) registroForm.hidden = esLogin; if (tabLogin) tabLogin.classList.toggle('activa', esLogin); if (tabRegistro) tabRegistro.classList.toggle('activa', !esLogin); const m = $('authMensaje'); if (m) { m.textContent = ''; m.className = 'mensaje'; } }
+      if (tabLogin) tabLogin.addEventListener('click', () => mostrarTab('login'));
+      if (tabRegistro) tabRegistro.addEventListener('click', () => mostrarTab('registro'));
+      if (loginForm) loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault(); const msg = $('authMensaje');
+        try { msg.textContent = 'Entrando…'; msg.className = 'mensaje'; await NUBE.entrar($('loginEmail').value.trim(), $('loginPassword').value); await NUBE.asegurarTienda('Mi Tienda'); actualizarAuthUI(); cerrarAuth(); await sincronizarDesdeNube(); await NUBE.suscribir(() => programarSync()); toast('Sesión iniciada ✅'); }
+        catch (error) { msg.textContent = '⚠️ ' + errorMensaje(error, 'No se pudo iniciar sesión.'); msg.className = 'mensaje error'; }
+      });
+      if (registroForm) registroForm.addEventListener('submit', async (e) => {
+        e.preventDefault(); const msg = $('authMensaje');
+        try {
+          msg.textContent = 'Creando cuenta…'; msg.className = 'mensaje';
+          const nombreTienda = $('registroNombreTienda').value.trim() || 'Mi Tienda';
+          const res = await NUBE.registrar($('registroEmail').value.trim(), $('registroPassword').value, nombreTienda);
+          if (!res.session) { msg.textContent = '✅ Cuenta creada. Revisa tu correo para confirmar y luego inicia sesión.'; msg.className = 'mensaje exito'; return; }
+          actualizarAuthUI(); cerrarAuth(); await sincronizarDesdeNube(); await NUBE.suscribir(() => programarSync()); toast('Cuenta creada y tienda lista ✅');
+        } catch (error) { msg.textContent = '⚠️ ' + errorMensaje(error, 'No se pudo crear la cuenta.'); msg.className = 'mensaje error'; }
+      });
+      const cerrarSesionBtn = $('cerrarSesionBtn');
+      if (cerrarSesionBtn) cerrarSesionBtn.addEventListener('click', async () => {
+        if (!confirm('¿Cerrar sesión en este dispositivo? Los datos quedan en la nube.')) return;
+        try { await NUBE.salir(); cerrarAuth(); estado = estadoVacio(); carrito = []; renderTodo(); ponerEstadoNube('☁️ Inicia sesión', ''); toast('Sesión cerrada.'); }
+        catch (error) { toast(errorMensaje(error, 'No se pudo cerrar sesión.')); }
+      });
+      const subirNubeBtn = $('subirNubeBtn');
+      if (subirNubeBtn) subirNubeBtn.addEventListener('click', async () => {
+        if (!NUBE || !NUBE.getUsuario()) { abrirAuth(); return; }
+        const raw = localStorage.getItem(CLAVE); if (!raw) { toast('No hay datos locales para subir.'); return; }
+        if (!confirm('Esto subirá los datos guardados en ESTE dispositivo a tu cuenta en la nube. Si ya tienes datos en la nube, pueden quedar duplicados. ¿Continuar?')) return;
+        try { subirNubeBtn.disabled = true; await NUBE.importarLocal(normalizar(JSON.parse(raw))); await sincronizarDesdeNube(); toast('Datos locales subidos a la nube ✅'); }
+        catch (error) { toast(errorMensaje(error, 'No se pudieron subir los datos.')); }
+        finally { subirNubeBtn.disabled = false; actualizarAuthUI(); }
       });
 
       // ---- PWA: botón de instalación y funcionamiento offline ----
@@ -1737,11 +1698,19 @@
         toast('⚠️ Otra ventana modificó los datos. Recarga para no perder ventas.');
       });
 
-      // Inicio
+            // Inicio
       if (localStorage.getItem(CLAVE)) {
-        $('saveStatus').textContent = '💾 Datos cargados · guardado automático activo';
+        saveStatus.textContent = '💾 Datos cargados · guardado automático activo';
       }
       renderTodo();
+      if (NUBE) {
+        iniciarNube();
+      } else {
+        const authBtn0 = authBtn;
+        const cloud0 = cloudStatus;
+        if (authBtn0) authBtn0.hidden = true;
+        if (cloud0) cloud0.hidden = true;
+      }
 
       // Actualiza la tasa sola al abrir, salvo que el usuario la haya fijado a mano.
       const configInicial = estado.config || {};

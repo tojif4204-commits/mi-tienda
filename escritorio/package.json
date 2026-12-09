@@ -1,0 +1,49 @@
+{
+  "name": "mi-tienda-escritorio",
+  "productName": "Mi Tienda",
+  "version": "1.1.0",
+  "description": "Mi Tienda: inventario, ventas, deudores y conversor Bs/USD con tasa BCV.",
+  "main": "main.js",
+  "author": "tojif4204-commits",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "preparar": "node preparar.js",
+    "iniciar": "node preparar.js && electron .",
+    "dist": "node preparar.js && electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^37.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.mitienda.pwa",
+    "productName": "Mi Tienda",
+    "copyright": "Mi Tienda",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "servidor.js",
+      "app/**/*"
+    ],
+    "win": {
+      "target": ["nsis", "portable"],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Mi Tienda",
+      "artifactName": "Mi-Tienda-Instalador-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Mi-Tienda-Portable-${version}.${ext}"
+    }
+  }
+}
