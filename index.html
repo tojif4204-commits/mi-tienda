@@ -603,9 +603,9 @@
       <div class="auth-head">
         <div>
           <h2 id="authTitulo">☁️ Cuenta de la tienda</h2>
-          <p class="subtitulo" id="authSubtitulo">Inicia sesión para sincronizar tus datos en todos tus dispositivos. Cada cuenta es una tienda independiente.</p>
+          <p class="subtitulo" id="authSubtitulo">Para usar Mi Tienda debes crear una cuenta o iniciar sesión. Cada cuenta es una tienda independiente y se sincroniza en tus dispositivos.</p>
         </div>
-        <button type="button" class="secundario pequeno" id="cerrarAuthBtn">✕</button>
+        <button type="button" class="secundario pequeno" id="cerrarAuthBtn" hidden>✕</button>
       </div>
 
       <div id="authSesionActiva" hidden>
@@ -618,23 +618,11 @@
 
       <div id="authFormWrap">
         <div class="auth-tabs">
-          <button type="button" class="secundario pequeno auth-tab activa" id="tabLogin">Iniciar sesión</button>
-          <button type="button" class="secundario pequeno auth-tab" id="tabRegistro">Crear cuenta</button>
+          <button type="button" class="secundario pequeno auth-tab activa" id="tabRegistro">Crear cuenta</button>
+          <button type="button" class="secundario pequeno auth-tab" id="tabLogin">Ya tengo cuenta</button>
         </div>
 
-        <form id="loginForm" class="auth-form">
-          <div>
-            <label for="loginEmail">Correo</label>
-            <input type="email" id="loginEmail" autocomplete="email" required placeholder="tienda@correo.com" />
-          </div>
-          <div>
-            <label for="loginPassword">Contraseña</label>
-            <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="Tu contraseña" />
-          </div>
-          <button type="submit" id="loginSubmit">Entrar</button>
-        </form>
-
-        <form id="registroForm" class="auth-form" hidden>
+        <form id="registroForm" class="auth-form">
           <div>
             <label for="registroNombreTienda">Nombre de la tienda</label>
             <input type="text" id="registroNombreTienda" placeholder="Ej. Bodega Centro" maxlength="60" />
@@ -647,9 +635,22 @@
             <label for="registroPassword">Contraseña</label>
             <input type="password" id="registroPassword" autocomplete="new-password" required minlength="6" placeholder="Mínimo 6 caracteres" />
           </div>
-          <button type="submit" id="registroSubmit">Crear cuenta y empezar</button>
-          <p class="nota">Cada cuenta es una tienda independiente. Para otra tienda, crea otra cuenta.</p>
+          <button type="submit" id="registroSubmit">Crear cuenta y entrar</button>
+          <p class="nota">Al crear la cuenta entrarás automáticamente. Cada cuenta es una tienda independiente.</p>
         </form>
+
+        <form id="loginForm" class="auth-form" hidden>
+          <div>
+            <label for="loginEmail">Correo</label>
+            <input type="email" id="loginEmail" autocomplete="email" required placeholder="tienda@correo.com" />
+          </div>
+          <div>
+            <label for="loginPassword">Contraseña</label>
+            <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="Tu contraseña" />
+          </div>
+          <button type="submit" id="loginSubmit">Entrar</button>
+        </form>
+
         <div class="mensaje" id="authMensaje" role="status" aria-live="polite"></div>
       </div>
     </div>
@@ -753,8 +754,10 @@
           const usuario = await NUBE.sesion();
           actualizarAuthUI();
           if (!usuario) {
-            ponerEstadoNube('☁️ Inicia sesión', '');
-            abrirAuth();
+            estado = estadoVacio();
+            renderTodo();
+            ponerEstadoNube('☁️ Crea una cuenta para continuar', '');
+            abrirAuth('registro');
             return;
           }
           await NUBE.asegurarTienda('Mi Tienda');
@@ -771,24 +774,19 @@
               } catch (e) { console.warn(e); }
             } else {
               estado = estadoVacio();
+              carrito = [];
               renderTodo();
               ponerEstadoNube('☁️ Inicia sesión', '');
+              abrirAuth('login');
             }
           });
         } catch (error) {
           console.warn(error);
           ponerEstadoNube('☁️ Sin conexión', 'cloud-bad');
+          // Si no hay sesión, mantener el acceso bloqueado.
+          if (!NUBE.getUsuario()) abrirAuth('registro');
           toast(errorMensaje(error, 'No se pudo conectar con la nube.'));
         }
-      }
-
-      function abrirAuth() {
-        const m = $('authModal');
-        if (m) { m.hidden = false; actualizarAuthUI(); }
-      }
-      function cerrarAuth() {
-        const m = $('authModal');
-        if (m) m.hidden = true;
       }
 
       const $ = (id) => document.getElementById(id);
@@ -1612,35 +1610,99 @@
       });
 
       // ---- Cuenta / nube ----
-      const authBtn = $('authBtn'); if (authBtn) authBtn.addEventListener('click', abrirAuth);
-      const cerrarAuthBtn = $('cerrarAuthBtn'); if (cerrarAuthBtn) cerrarAuthBtn.addEventListener('click', cerrarAuth);
-      const authModal = $('authModal'); if (authModal) authModal.addEventListener('click', (e) => { if (e.target === authModal) cerrarAuth(); });
-      const tabLogin = $('tabLogin'); const tabRegistro = $('tabRegistro'); const loginForm = $('loginForm'); const registroForm = $('registroForm');
-      function mostrarTab(tab) { const esLogin = tab === 'login'; if (loginForm) loginForm.hidden = !esLogin; if (registroForm) registroForm.hidden = esLogin; if (tabLogin) tabLogin.classList.toggle('activa', esLogin); if (tabRegistro) tabRegistro.classList.toggle('activa', !esLogin); const m = $('authMensaje'); if (m) { m.textContent = ''; m.className = 'mensaje'; } }
+      function authObligatoria() {
+        return !!(NUBE && !NUBE.getUsuario());
+      }
+      function mostrarTab(tab) {
+        const esLogin = tab === 'login';
+        const loginForm = loginForm;
+        const registroForm = registroForm;
+        const tabLogin = tabLogin;
+        const tabRegistro = tabRegistro;
+        if (loginForm) loginForm.hidden = !esLogin;
+        if (registroForm) registroForm.hidden = esLogin;
+        if (tabLogin) tabLogin.classList.toggle('activa', esLogin);
+        if (tabRegistro) tabRegistro.classList.toggle('activa', !esLogin);
+        const m = authMensaje; if (m) { m.textContent = ''; m.className = 'mensaje'; }
+      }
+      function abrirAuth(tab) {
+        const m = authModal;
+        if (!m) return;
+        m.hidden = false;
+        actualizarAuthUI();
+        const cerrar = cerrarAuthBtn;
+        if (authObligatoria()) {
+          if (cerrar) cerrar.hidden = true;
+          mostrarTab(tab || 'registro');
+        } else {
+          if (cerrar) cerrar.hidden = false;
+          if (tab) mostrarTab(tab);
+        }
+      }
+      function cerrarAuth() {
+        if (authObligatoria()) return; // no cerrar sin sesión
+        const m = authModal;
+        if (m) m.hidden = true;
+      }
+
+      const authBtn = authBtn; if (authBtn) authBtn.addEventListener('click', () => abrirAuth());
+      const cerrarAuthBtn = cerrarAuthBtn; if (cerrarAuthBtn) cerrarAuthBtn.addEventListener('click', cerrarAuth);
+      const authModal = authModal; if (authModal) authModal.addEventListener('click', (e) => { if (e.target === authModal && !authObligatoria()) cerrarAuth(); });
+      const tabLogin = tabLogin; const tabRegistro = tabRegistro; const loginForm = loginForm; const registroForm = registroForm;
       if (tabLogin) tabLogin.addEventListener('click', () => mostrarTab('login'));
       if (tabRegistro) tabRegistro.addEventListener('click', () => mostrarTab('registro'));
+
       if (loginForm) loginForm.addEventListener('submit', async (e) => {
-        e.preventDefault(); const msg = $('authMensaje');
-        try { msg.textContent = 'Entrando…'; msg.className = 'mensaje'; await NUBE.entrar($('loginEmail').value.trim(), $('loginPassword').value); await NUBE.asegurarTienda('Mi Tienda'); actualizarAuthUI(); cerrarAuth(); await sincronizarDesdeNube(); await NUBE.suscribir(() => programarSync()); toast('Sesión iniciada ✅'); }
-        catch (error) { msg.textContent = '⚠️ ' + errorMensaje(error, 'No se pudo iniciar sesión.'); msg.className = 'mensaje error'; }
+        e.preventDefault(); const msg = authMensaje;
+        try {
+          msg.textContent = 'Entrando…'; msg.className = 'mensaje';
+          await NUBE.entrar(loginEmail.value.trim(), loginPassword.value);
+          await NUBE.asegurarTienda('Mi Tienda');
+          actualizarAuthUI();
+          cerrarAuth();
+          await sincronizarDesdeNube();
+          await NUBE.suscribir(() => programarSync());
+          toast('Sesión iniciada ✅');
+        } catch (error) { msg.textContent = '⚠️ ' + errorMensaje(error, 'No se pudo iniciar sesión.'); msg.className = 'mensaje error'; }
       });
+
       if (registroForm) registroForm.addEventListener('submit', async (e) => {
-        e.preventDefault(); const msg = $('authMensaje');
+        e.preventDefault(); const msg = authMensaje;
         try {
           msg.textContent = 'Creando cuenta…'; msg.className = 'mensaje';
-          const nombreTienda = $('registroNombreTienda').value.trim() || 'Mi Tienda';
-          const res = await NUBE.registrar($('registroEmail').value.trim(), $('registroPassword').value, nombreTienda);
-          if (!res.session) { msg.textContent = '✅ Cuenta creada. Revisa tu correo para confirmar y luego inicia sesión.'; msg.className = 'mensaje exito'; return; }
-          actualizarAuthUI(); cerrarAuth(); await sincronizarDesdeNube(); await NUBE.suscribir(() => programarSync()); toast('Cuenta creada y tienda lista ✅');
+          const nombreTienda = registroNombreTienda.value.trim() || 'Mi Tienda';
+          const res = await NUBE.registrar(registroEmail.value.trim(), registroPassword.value, nombreTienda);
+          // Si Supabase exige confirmación por correo, no habrá sesión automática.
+          if (!res.session) {
+            msg.textContent = '✅ Cuenta creada. Revisa tu correo para confirmar y luego inicia sesión. (Para entrar automático, desactiva la confirmación de correo en Supabase > Authentication > Providers > Email).';
+            msg.className = 'mensaje exito';
+            mostrarTab('login');
+            return;
+          }
+          // Cuenta creada: entrar automáticamente.
+          await NUBE.asegurarTienda(nombreTienda);
+          actualizarAuthUI();
+          cerrarAuth();
+          await sincronizarDesdeNube();
+          await NUBE.suscribir(() => programarSync());
+          toast('Cuenta creada. Sesión iniciada ✅');
         } catch (error) { msg.textContent = '⚠️ ' + errorMensaje(error, 'No se pudo crear la cuenta.'); msg.className = 'mensaje error'; }
       });
-      const cerrarSesionBtn = $('cerrarSesionBtn');
+
+      const cerrarSesionBtn = cerrarSesionBtn;
       if (cerrarSesionBtn) cerrarSesionBtn.addEventListener('click', async () => {
         if (!confirm('¿Cerrar sesión en este dispositivo? Los datos quedan en la nube.')) return;
-        try { await NUBE.salir(); cerrarAuth(); estado = estadoVacio(); carrito = []; renderTodo(); ponerEstadoNube('☁️ Inicia sesión', ''); toast('Sesión cerrada.'); }
-        catch (error) { toast(errorMensaje(error, 'No se pudo cerrar sesión.')); }
+        try {
+          await NUBE.salir();
+          estado = estadoVacio(); carrito = []; renderTodo();
+          ponerEstadoNube('☁️ Inicia sesión', '');
+          actualizarAuthUI();
+          abrirAuth('login');
+          toast('Sesión cerrada.');
+        } catch (error) { toast(errorMensaje(error, 'No se pudo cerrar sesión.')); }
       });
-      const subirNubeBtn = $('subirNubeBtn');
+
+      const subirNubeBtn = subirNubeBtn;
       if (subirNubeBtn) subirNubeBtn.addEventListener('click', async () => {
         if (!NUBE || !NUBE.getUsuario()) { abrirAuth(); return; }
         const raw = localStorage.getItem(CLAVE); if (!raw) { toast('No hay datos locales para subir.'); return; }

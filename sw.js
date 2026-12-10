@@ -1,5 +1,5 @@
 /* Service Worker de Mi Tienda: guarda la app para uso offline. */
-const VERSION = 'mitienda-v8';
+const VERSION = 'mitienda-v9';
 const ARCHIVOS = [
   './',
   './index.html',
