@@ -342,7 +342,6 @@
       <button type="button" id="instalarBtn" class="btn-instalar" hidden>📲 Instalar app</button>
       <span class="save-status" id="saveStatus" aria-live="polite">💾 Guardado automático activo</span>
       <span class="save-status" id="cloudStatus" hidden>☁️ Modo local</span>
-      <button type="button" class="secundario" id="authBtn" hidden>👤 Cuenta</button>
       <button type="button" class="secundario" id="exportarBtn">⬇️ Respaldar</button>
       <label class="btn secundario" for="importarInput">⬆️ Restaurar</label>
       <input type="file" id="importarInput" accept="application/json,.json" hidden />
@@ -598,71 +597,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <div id="authModal" class="auth-modal" hidden>
-    <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="authTitulo">
-      <div class="auth-head">
-        <div>
-          <h2 id="authTitulo">☁️ Cuenta de la tienda</h2>
-          <p class="subtitulo" id="authSubtitulo">Para usar Mi Tienda debes crear una cuenta o iniciar sesión. Cada cuenta es una tienda independiente y se sincroniza en tus dispositivos.</p>
-        </div>
-        <button type="button" class="secundario pequeno" id="cerrarAuthBtn" hidden>✕</button>
-      </div>
-
-      <div id="authSesionActiva" hidden>
-        <p class="mensaje exito" id="authUsuarioActual"></p>
-        <p class="nota">Esta misma cuenta puede usarse en varios dispositivos a la vez. Los cambios se sincronizan automáticamente.</p>
-        <div class="acciones-form">
-          <button type="button" class="peligro" id="cerrarSesionBtn">Cerrar sesión</button>
-        </div>
-      </div>
-
-      <div id="authFormWrap">
-        <div class="auth-tabs">
-          <button type="button" class="secundario pequeno auth-tab activa" id="tabRegistro">Crear cuenta</button>
-          <button type="button" class="secundario pequeno auth-tab" id="tabLogin">Ya tengo cuenta</button>
-        </div>
-
-        <form id="registroForm" class="auth-form">
-          <div>
-            <label for="registroNombreTienda">Nombre de la tienda</label>
-            <input type="text" id="registroNombreTienda" placeholder="Ej. Bodega Centro" maxlength="60" />
-          </div>
-          <div>
-            <label for="registroEmail">Correo</label>
-            <input type="email" id="registroEmail" autocomplete="email" required placeholder="tienda@correo.com" />
-          </div>
-          <div>
-            <label for="registroPassword">Contraseña</label>
-            <input type="password" id="registroPassword" autocomplete="new-password" required minlength="6" placeholder="Mínimo 6 caracteres" />
-          </div>
-          <button type="submit" id="registroSubmit">Crear cuenta y entrar</button>
-          <p class="nota">Al crear la cuenta entrarás automáticamente. Cada cuenta es una tienda independiente.</p>
-        </form>
-
-        <form id="loginForm" class="auth-form" hidden>
-          <div>
-            <label for="loginEmail">Correo</label>
-            <input type="email" id="loginEmail" autocomplete="email" required placeholder="tienda@correo.com" />
-          </div>
-          <div>
-            <label for="loginPassword">Contraseña</label>
-            <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="Tu contraseña" />
-          </div>
-          <button type="submit" id="loginSubmit">Entrar</button>
-        </form>
-
-        <div class="mensaje" id="authMensaje" role="status" aria-live="polite"></div>
-      </div>
-    </div>
-  </div>
-
-  <script src="config.js"></script>
-  <script src="nube.js"></script>
   <script>
     (function () {
       'use strict';
 
-      const NUBE = window.TiendaNube && window.TiendaNube.habilitada ? window.TiendaNube : null;
+      const NUBE = null; // modo local (nube desactivada)
       const CLAVE = 'tienda_registro_v1';
       const SIMBOLO = 'Bs '; // Moneda base de la tienda: bolívares (Bs).
       const API_TASA = 'https://ve.dolarapi.com/v1/dolares/oficial';
@@ -1762,14 +1701,15 @@
 
             // Inicio
       if (localStorage.getItem(CLAVE)) {
-        saveStatus.textContent = '💾 Datos cargados · guardado automático activo';
+        const ss = $('saveStatus');
+        if (ss) ss.textContent = '?? Datos cargados ? guardado autom?tico activo';
       }
       renderTodo();
       if (NUBE) {
         iniciarNube();
       } else {
-        const authBtn0 = authBtn;
-        const cloud0 = cloudStatus;
+        const authBtn0 = $('authBtn');
+        const cloud0 = $('cloudStatus');
         if (authBtn0) authBtn0.hidden = true;
         if (cloud0) cloud0.hidden = true;
       }
@@ -1783,3 +1723,4 @@
   </script>
 </body>
 </html>
+
